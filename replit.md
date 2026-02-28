@@ -14,7 +14,8 @@ A collaborative web app where users build virtual ranches. Users can browse, cre
 - Homepage with ranch cards + interactive Leaflet map
 - Collapsible filter/sort accordion (price, acreage, contributor)
 - Delete ranch with confirmation dialog (cascades to placed items)
-- Create ranch dialog with MLS listing link
+- Create ranch dialog with Gemini-powered auto-fill from listing URLs (extracts APN, price, acres, lat/lng, description)
+- Supports Land.com, Zillow, Redfin, and other listing sites via Gemini search grounding
 - Mobile-responsive detail page with tab bar (Ranch / Details)
 - Ranch detail page with:
   - Static isometric 3D terrain preview (80x80 grid, ray-cast parcel boundaries)

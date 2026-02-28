@@ -1,0 +1,69 @@
+import { genai, types } from "@google/genai";
+
+// 1. Define your interface for Type Safety
+interface LandParcel {
+  apn: string;
+  acres: number;
+  askingPrice: number;
+  bordersPublicLand: boolean;
+  skiPotential: string;
+  waterFeatures: string[];
+  northFacing: boolean;
+}
+
+// 2. Initialize the Client
+// Replit: Store your key in the 'Secrets' tab as GEMINI_API_KEY
+const client = genai.Client({ apiKey: process.env.GEMINI_API_KEY });
+
+async function evaluateLand(url: string): Promise<LandParcel | null> {
+  try {
+    const prompt = `
+      Search for this land listing: ${url}
+      Extract technical specs. Use your Search tool to verify if it borders 
+      National Forest or BLM land. Identify if the slopes are North-facing.
+    `;
+
+    const response = await client.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      config: {
+        // Force the output to match our JSON structure
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: types.SchemaType.OBJECT,
+          properties: {
+            apn: { type: types.SchemaType.STRING },
+            acres: { type: types.SchemaType.NUMBER },
+            askingPrice: { type: types.SchemaType.NUMBER },
+            bordersPublicLand: { type: types.SchemaType.BOOLEAN },
+            skiPotential: { type: types.SchemaType.STRING },
+            waterFeatures: { 
+              type: types.SchemaType.ARRAY, 
+              items: { type: types.SchemaType.STRING } 
+            },
+            northFacing: { type: types.SchemaType.BOOLEAN }
+          },
+          required: ["apn", "acres", "askingPrice", "bordersPublicLand"]
+        },
+        // Enable Google Search to bypass Replit blocks
+        tools: [{ googleSearch: {} }]
+      }
+    });
+
+    // Parsed response is already a typed object
+    return response.parsed as LandParcel;
+    
+  } catch (error) {
+    console.error("Evaluation failed:", error);
+    return null;
+  }
+}
+
+// Example Usage
+const listingUrl = "https://www.land.com/property/99.6-acres-in-nevada-county-california/25652472/";
+evaluateLand(listingUrl).then(data => {
+  if (data) {
+    console.log(`Success! Found APN: ${data.apn}`);
+    console.log(`Borders Public Land: ${data.bordersPublicLand}`);
+  }
+});

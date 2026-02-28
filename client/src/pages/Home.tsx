@@ -28,7 +28,7 @@ import {
 import { ExpandMore as ExpandMoreIcon, Delete as DeleteIcon } from '@mui/icons-material';
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
 import L from 'leaflet';
-import { fetchRanches, createRanch, deleteRanch } from '@/lib/api';
+import { fetchRanches, createRanch, deleteRanch, extractListing } from '@/lib/api';
 import { queryClient } from '@/lib/queryClient';
 import type { Ranch } from '@shared/schema';
 
@@ -43,7 +43,10 @@ export default function Home() {
   const [, setLocation] = useLocation();
   const [openDialog, setOpenDialog] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<Ranch | null>(null);
-  const [newRanch, setNewRanch] = useState({ name: '', description: '', link: '', addedBy: '' });
+  const [newRanch, setNewRanch] = useState({ name: '', description: '', link: '', addedBy: '', price: 0, priceStr: '', acres: 0, lat: 0, lng: 0 });
+  const [extracting, setExtracting] = useState(false);
+  const [extractError, setExtractError] = useState('');
+  const [extractSuccess, setExtractSuccess] = useState(false);
   
   const [sortBy, setSortBy] = useState('price-desc');
   const [filterByContributor, setFilterByContributor] = useState('all');
@@ -58,7 +61,9 @@ export default function Home() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['ranches'] });
       setOpenDialog(false);
-      setNewRanch({ name: '', description: '', link: '', addedBy: '' });
+      setNewRanch({ name: '', description: '', link: '', addedBy: '', price: 0, priceStr: '', acres: 0, lat: 0, lng: 0 });
+      setExtractError('');
+      setExtractSuccess(false);
     }
   });
 
@@ -93,15 +98,43 @@ export default function Home() {
     return result;
   }, [ranches, sortBy, filterByContributor]);
 
+  const handleExtract = async () => {
+    if (!newRanch.link) return;
+    setExtracting(true);
+    setExtractError('');
+    setExtractSuccess(false);
+    try {
+      const data = await extractListing(newRanch.link);
+      const priceStr = data.askingPrice > 0 ? `$${data.askingPrice.toLocaleString()}` : '$0';
+      setNewRanch(prev => ({
+        ...prev,
+        name: data.name || prev.name,
+        description: data.description || prev.description,
+        price: data.askingPrice || prev.price,
+        priceStr,
+        acres: data.acres || prev.acres,
+        lat: data.lat || prev.lat,
+        lng: data.lng || prev.lng,
+      }));
+      setExtractSuccess(true);
+    } catch (err: any) {
+      setExtractError(err.message || 'Failed to extract listing data');
+    } finally {
+      setExtracting(false);
+    }
+  };
+
   const handleCreate = () => {
+    const price = newRanch.price || 1500000;
+    const priceStr = newRanch.priceStr || `$${price.toLocaleString()}`;
     createMutation.mutate({
       name: newRanch.name || 'New Ranch',
       description: newRanch.description || 'A beautiful new property.',
-      price: 1500000,
-      priceStr: '$1,500,000',
-      acres: 300,
-      lat: 39.5 + (Math.random() * 2 - 1),
-      lng: -105.0 + (Math.random() * 2 - 1),
+      price,
+      priceStr,
+      acres: newRanch.acres || 300,
+      lat: newRanch.lat || (39.5 + (Math.random() * 2 - 1)),
+      lng: newRanch.lng || (-105.0 + (Math.random() * 2 - 1)),
       boundaries: [],
       waterRights: 'Unknown',
       mlsLink: newRanch.link || '',
@@ -313,9 +346,9 @@ export default function Home() {
         </Box>
       </Box>
 
-      <Dialog open={openDialog} onClose={() => setOpenDialog(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>Survey New Land</DialogTitle>
-        <DialogContent sx={{ mt: 2 }}>
+      <Dialog open={openDialog} onClose={() => { setOpenDialog(false); setExtractError(''); setExtractSuccess(false); }} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ fontFamily: '"VT323", monospace', fontSize: '1.5rem' }}>Survey New Land</DialogTitle>
+        <DialogContent sx={{ mt: 1 }}>
           <TextField
             autoFocus
             margin="dense"
@@ -327,6 +360,50 @@ export default function Home() {
             data-testid="input-added-by"
             sx={{ mb: 2, mt: 1 }}
           />
+
+          <Paper sx={{ p: 1.5, mb: 2, backgroundColor: '#f0f4f0', border: '1px solid #c0c0c0' }}>
+            <Typography variant="caption" fontFamily='"VT323", monospace' fontSize="1rem" display="block" mb={1}>
+              PASTE A LISTING LINK TO AUTO-FILL
+            </Typography>
+            <Box sx={{ display: 'flex', gap: 1 }}>
+              <TextField
+                margin="dense"
+                label="Listing URL (Land.com, Zillow, Redfin, etc)"
+                fullWidth
+                variant="outlined"
+                size="small"
+                value={newRanch.link}
+                onChange={(e) => setNewRanch({ ...newRanch, link: e.target.value })}
+                data-testid="input-mls-link"
+              />
+              <Button
+                data-testid="button-fetch-listing"
+                variant="contained"
+                color="primary"
+                disabled={extracting || !newRanch.link}
+                onClick={handleExtract}
+                sx={{ mt: 1, minWidth: 120, fontFamily: '"VT323", monospace', fontSize: '1rem', textTransform: 'none' }}
+              >
+                {extracting ? <CircularProgress size={20} sx={{ color: '#fff' }} /> : 'Fetch Details'}
+              </Button>
+            </Box>
+            {extractError && (
+              <Typography color="error" variant="caption" display="block" mt={1}>
+                {extractError}
+              </Typography>
+            )}
+            {extracting && (
+              <Typography variant="caption" display="block" mt={1} color="text.secondary" fontFamily='"VT323", monospace'>
+                Searching the web for property details... this may take 10-20 seconds
+              </Typography>
+            )}
+            {extractSuccess && !extracting && (
+              <Typography variant="caption" display="block" mt={1} color="success.main" fontFamily='"VT323", monospace' fontSize="0.95rem">
+                Property details extracted and filled in below!
+              </Typography>
+            )}
+          </Paper>
+
           <TextField
             margin="dense"
             label="Ranch Name"
@@ -342,25 +419,65 @@ export default function Home() {
             label="Description"
             fullWidth
             multiline
-            rows={3}
+            rows={2}
             variant="outlined"
             value={newRanch.description}
             onChange={(e) => setNewRanch({ ...newRanch, description: e.target.value })}
             data-testid="input-description"
             sx={{ mb: 2 }}
           />
-          <TextField
-            margin="dense"
-            label="MLS Listing Link (Zillow, Redfin, etc)"
-            fullWidth
-            variant="outlined"
-            value={newRanch.link}
-            onChange={(e) => setNewRanch({ ...newRanch, link: e.target.value })}
-            data-testid="input-mls-link"
-          />
+          <Box sx={{ display: 'flex', gap: 2, mb: 2 }}>
+            <TextField
+              margin="dense"
+              label="Price ($)"
+              variant="outlined"
+              type="number"
+              value={newRanch.price || ''}
+              onChange={(e) => {
+                const p = parseInt(e.target.value) || 0;
+                setNewRanch({ ...newRanch, price: p, priceStr: `$${p.toLocaleString()}` });
+              }}
+              data-testid="input-price"
+              sx={{ flex: 1 }}
+            />
+            <TextField
+              margin="dense"
+              label="Acres"
+              variant="outlined"
+              type="number"
+              value={newRanch.acres || ''}
+              onChange={(e) => setNewRanch({ ...newRanch, acres: parseInt(e.target.value) || 0 })}
+              data-testid="input-acres"
+              sx={{ flex: 1 }}
+            />
+          </Box>
+          <Box sx={{ display: 'flex', gap: 2 }}>
+            <TextField
+              margin="dense"
+              label="Latitude"
+              variant="outlined"
+              type="number"
+              inputProps={{ step: 0.0001 }}
+              value={newRanch.lat || ''}
+              onChange={(e) => setNewRanch({ ...newRanch, lat: parseFloat(e.target.value) || 0 })}
+              data-testid="input-lat"
+              sx={{ flex: 1 }}
+            />
+            <TextField
+              margin="dense"
+              label="Longitude"
+              variant="outlined"
+              type="number"
+              inputProps={{ step: 0.0001 }}
+              value={newRanch.lng || ''}
+              onChange={(e) => setNewRanch({ ...newRanch, lng: parseFloat(e.target.value) || 0 })}
+              data-testid="input-lng"
+              sx={{ flex: 1 }}
+            />
+          </Box>
         </DialogContent>
         <DialogActions sx={{ p: 2 }}>
-          <Button onClick={() => setOpenDialog(false)}>Cancel</Button>
+          <Button onClick={() => { setOpenDialog(false); setExtractError(''); setExtractSuccess(false); }}>Cancel</Button>
           <Button data-testid="button-submit-ranch" onClick={handleCreate} variant="contained" color="primary" disabled={createMutation.isPending}>
             {createMutation.isPending ? 'Building...' : 'Construct'}
           </Button>

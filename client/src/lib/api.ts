@@ -42,6 +42,24 @@ export async function createRanch(data: {
   return ranch;
 }
 
+export async function extractListing(url: string): Promise<{
+  apn: string;
+  acres: number;
+  askingPrice: number;
+  county: string;
+  state: string;
+  lat: number;
+  lng: number;
+  description: string;
+  name: string;
+}> {
+  return fetchJson("/api/listings/extract", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url }),
+  });
+}
+
 export async function deleteRanch(id: number): Promise<void> {
   return fetchJson(`/api/ranches/${id}`, { method: "DELETE" });
 }

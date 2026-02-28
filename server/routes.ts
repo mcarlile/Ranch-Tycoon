@@ -5,12 +5,31 @@ import { insertRanchSchema, insertPlacedItemSchema } from "@shared/schema";
 import { lookupParcelBoundary } from "./parcelLookup";
 import { reverseGeocode } from "./geoLookup";
 import { fetchGroundwaterData, fetchHistoricPrecipitation } from "./waterData";
+import { extractListingData, validateListingUrl } from "./listingExtractor";
 import { z } from "zod";
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+
+  app.post("/api/listings/extract", async (req, res) => {
+    const { url } = req.body;
+    if (!url || typeof url !== "string") {
+      return res.status(400).json({ message: "url is required" });
+    }
+    try {
+      validateListingUrl(url);
+    } catch (err: any) {
+      return res.status(400).json({ message: err.message });
+    }
+    try {
+      const data = await extractListingData(url);
+      return res.json(data);
+    } catch (err: any) {
+      return res.status(500).json({ message: err.message || "Failed to extract listing data" });
+    }
+  });
 
   app.get("/api/parcels/lookup", async (req, res) => {
     const lat = parseFloat(req.query.lat as string);
