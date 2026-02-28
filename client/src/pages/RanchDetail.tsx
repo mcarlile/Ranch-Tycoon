@@ -670,7 +670,15 @@ export default function RanchDetail() {
                           return (
                             <tr key={idx}>
                               <Box component="td" sx={{ p: 0.5, borderBottom: '1px solid #ccc' }} data-testid={`text-well-site-${idx}`}>
-                                {well.siteCode}
+                                <a
+                                  href={`https://waterdata.usgs.gov/nwis/gwlevels?site_no=${well.siteCode}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  style={{ color: '#1565c0', textDecoration: 'underline' }}
+                                  data-testid={`link-well-site-${idx}`}
+                                >
+                                  {well.siteCode}
+                                </a>
                               </Box>
                               <Box component="td" sx={{ p: 0.5, borderBottom: '1px solid #ccc', maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 {well.siteName}
