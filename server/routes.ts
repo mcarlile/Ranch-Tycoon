@@ -6,7 +6,7 @@ import { lookupParcelBoundary } from "./parcelLookup";
 import { reverseGeocode } from "./geoLookup";
 import { fetchGroundwaterData, fetchHistoricPrecipitation } from "./waterData";
 import { extractListingData, validateListingUrl } from "./listingExtractor";
-import { lookupElevation } from "./elevationLookup";
+import { lookupElevation, getElevationStats } from "./elevationLookup";
 import { z } from "zod";
 
 export async function registerRoutes(
@@ -106,6 +106,22 @@ export async function registerRoutes(
       return res.json(result);
     } catch (err: any) {
       return res.status(500).json({ message: err.message || "Elevation lookup failed" });
+    }
+  });
+
+  app.post("/api/elevation/stats", async (req, res) => {
+    const { boundaries } = req.body;
+    if (!Array.isArray(boundaries) || boundaries.length < 3) {
+      return res.status(400).json({ message: "boundaries array with at least 3 coordinate pairs required" });
+    }
+    try {
+      const stats = await getElevationStats(boundaries);
+      if (!stats) {
+        return res.status(404).json({ message: "Could not compute elevation stats" });
+      }
+      return res.json(stats);
+    } catch (err: any) {
+      return res.status(500).json({ message: err.message || "Elevation stats lookup failed" });
     }
   });
 

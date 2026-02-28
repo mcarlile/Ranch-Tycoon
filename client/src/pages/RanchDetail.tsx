@@ -18,7 +18,7 @@ import {
   Skeleton
 } from '@mui/material';
 import { OpenInNew as OpenInNewIcon, WaterDrop as WaterDropIcon, Terrain as TerrainIcon, SportsEsports as GamepadIcon } from '@mui/icons-material';
-import { fetchRanch, fetchPlacedItems, lookupParcel, reverseGeocode, fetchGroundwater, fetchPrecipitation, fetchElevation } from '@/lib/api';
+import { fetchRanch, fetchPlacedItems, lookupParcel, reverseGeocode, fetchGroundwater, fetchPrecipitation, fetchElevation, fetchElevationStats } from '@/lib/api';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer } from 'recharts';
 import { MapContainer, TileLayer, Marker, Polygon } from 'react-leaflet';
 import L from 'leaflet';
@@ -228,6 +228,20 @@ export default function RanchDetail() {
     retry: 1,
   });
 
+  const resolvedBoundaries = useMemo(() => {
+    const stored = (ranch?.boundaries as number[][] | null) || [];
+    const gis = parcelData?.boundaries || [];
+    return gis.length >= 3 ? gis : stored;
+  }, [ranch?.boundaries, parcelData?.boundaries]);
+
+  const { data: elevStats, isLoading: elevStatsLoading } = useQuery({
+    queryKey: ['elevationStats', ranch?.id, resolvedBoundaries.length],
+    queryFn: () => fetchElevationStats(resolvedBoundaries),
+    enabled: !!ranch && resolvedBoundaries.length >= 3 && !parcelLoading,
+    staleTime: Infinity,
+    retry: 1,
+  });
+
   if (ranchLoading || !ranch) {
     return (
       <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
@@ -236,9 +250,7 @@ export default function RanchDetail() {
     );
   }
 
-  const storedBoundaries = (ranch.boundaries as number[][] | null) || [];
-  const gisBoundaries = parcelData?.boundaries || [];
-  const boundaries = gisBoundaries.length >= 3 ? gisBoundaries : storedBoundaries;
+  const boundaries = resolvedBoundaries;
   const googleMapsUrl = `https://www.google.com/maps?q=${ranch.lat},${ranch.lng}`;
 
   const avgWellDepth = groundwaterData?.wells?.length
@@ -405,7 +417,7 @@ export default function RanchDetail() {
           ) : elevationData && elevationData.elevationFt > 0 ? (
             <>
               <Box sx={{ my: 2 }}>
-                <Typography variant="overline" color="text.secondary">Elevation</Typography>
+                <Typography variant="overline" color="text.secondary">Elevation (Center)</Typography>
                 <Typography variant="h5" fontFamily='"VT323", monospace' data-testid="text-elevation">
                   {elevationData.elevationFt.toLocaleString()} ft
                 </Typography>
@@ -413,16 +425,57 @@ export default function RanchDetail() {
                   ({elevationData.elevationM.toLocaleString()} m) · Source: {elevationData.source}
                 </Typography>
               </Box>
-              {ranch.drivingDistance && (
-                <Box sx={{ my: 2 }}>
-                  <Typography variant="overline" color="text.secondary">Driving Distance</Typography>
-                  <Typography variant="h6" fontFamily='"VT323", monospace' data-testid="text-driving-distance">
-                    {ranch.drivingDistance}
-                  </Typography>
-                </Box>
-              )}
             </>
           ) : null}
+
+          {elevStatsLoading ? (
+            <Box sx={{ my: 2 }}>
+              <Skeleton variant="text" width="60%" />
+              <Skeleton variant="rectangular" height={60} />
+            </Box>
+          ) : elevStats ? (
+            <Box sx={{ my: 2 }}>
+              <Typography variant="overline" color="text.secondary">Terrain Relief</Typography>
+              <Grid container spacing={1} sx={{ mt: 0.5 }}>
+                <Grid size={{ xs: 4 }}>
+                  <Paper variant="outlined" sx={{ p: 1, textAlign: 'center', bgcolor: 'rgba(76,175,80,0.08)' }}>
+                    <Typography variant="caption" color="text.secondary">High</Typography>
+                    <Typography variant="h6" fontFamily='"VT323", monospace' data-testid="text-elev-high" color="success.main">
+                      {elevStats.high.toLocaleString()}'
+                    </Typography>
+                  </Paper>
+                </Grid>
+                <Grid size={{ xs: 4 }}>
+                  <Paper variant="outlined" sx={{ p: 1, textAlign: 'center', bgcolor: 'rgba(33,150,243,0.08)' }}>
+                    <Typography variant="caption" color="text.secondary">Low</Typography>
+                    <Typography variant="h6" fontFamily='"VT323", monospace' data-testid="text-elev-low" color="info.main">
+                      {elevStats.low.toLocaleString()}'
+                    </Typography>
+                  </Paper>
+                </Grid>
+                <Grid size={{ xs: 4 }}>
+                  <Paper variant="outlined" sx={{ p: 1, textAlign: 'center', bgcolor: 'rgba(255,152,0,0.08)' }}>
+                    <Typography variant="caption" color="text.secondary">Drop</Typography>
+                    <Typography variant="h6" fontFamily='"VT323", monospace' data-testid="text-elev-relief" color="warning.main">
+                      {elevStats.relief.toLocaleString()}'
+                    </Typography>
+                  </Paper>
+                </Grid>
+              </Grid>
+              <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
+                {elevStats.samples} sample points · {elevStats.source}
+              </Typography>
+            </Box>
+          ) : null}
+
+          {ranch.drivingDistance && (
+            <Box sx={{ my: 2 }}>
+              <Typography variant="overline" color="text.secondary">Driving Distance</Typography>
+              <Typography variant="h6" fontFamily='"VT323", monospace' data-testid="text-driving-distance">
+                {ranch.drivingDistance}
+              </Typography>
+            </Box>
+          )}
 
           <Box sx={{ mt: 3, display: 'flex', flexDirection: 'column', gap: 1 }}>
             <Button 

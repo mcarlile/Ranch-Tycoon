@@ -1,9 +1,19 @@
 import axios from "axios";
+import * as turf from "@turf/turf";
 import { GoogleGenAI } from "@google/genai";
 
 interface ElevationResult {
   elevationFt: number;
   elevationM: number;
+  source: string;
+}
+
+interface ElevationStats {
+  high: number;
+  low: number;
+  relief: number;
+  mean: number;
+  samples: number;
   source: string;
 }
 
@@ -104,4 +114,102 @@ export async function lookupElevation(lat: number, lng: number): Promise<Elevati
   }
 
   return { elevationFt: 0, elevationM: 0, source: "unknown" };
+}
+
+async function queryUSGSElevation(lat: number, lng: number): Promise<number | null> {
+  try {
+    const resp = await axios.get(`https://epqs.nationalmap.gov/v1/json`, {
+      params: { x: lng, y: lat, units: "Feet", output: "json" },
+      timeout: 10000,
+    });
+    const val = parseFloat(resp.data?.value);
+    if (!isNaN(val) && val > -1000) return val;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function batchQueryElevations(points: number[][], concurrency: number = 5): Promise<number[]> {
+  const results: number[] = [];
+  for (let i = 0; i < points.length; i += concurrency) {
+    const batch = points.slice(i, i + concurrency);
+    const batchResults = await Promise.all(
+      batch.map(([lng, lat]) => queryUSGSElevation(lat, lng))
+    );
+    for (const r of batchResults) {
+      if (r !== null) results.push(r);
+    }
+  }
+  return results;
+}
+
+export async function getElevationStats(boundaries: number[][]): Promise<ElevationStats | null> {
+  if (!boundaries || boundaries.length < 3) return null;
+
+  try {
+    const coords = boundaries.map(([lat, lng]) => [lng, lat]);
+    if (
+      coords[0][0] !== coords[coords.length - 1][0] ||
+      coords[0][1] !== coords[coords.length - 1][1]
+    ) {
+      coords.push([...coords[0]]);
+    }
+
+    const polygon = turf.polygon([coords]);
+    const area = turf.area(polygon);
+    const areaAcres = area / 4046.86;
+
+    let cellSize: number;
+    if (areaAcres > 500) {
+      cellSize = 0.2;
+    } else if (areaAcres > 100) {
+      cellSize = 0.1;
+    } else {
+      cellSize = 0.05;
+    }
+
+    const bbox = turf.bbox(polygon);
+    const grid = turf.pointGrid(bbox as turf.helpers.BBox, cellSize, {
+      units: "kilometers",
+      mask: polygon,
+    });
+
+    let samplePoints = grid.features.map((f) => f.geometry.coordinates);
+
+    const maxSamples = 25;
+    if (samplePoints.length > maxSamples) {
+      const step = Math.ceil(samplePoints.length / maxSamples);
+      samplePoints = samplePoints.filter((_, i) => i % step === 0);
+    }
+
+    if (samplePoints.length === 0) {
+      const centroid = turf.centroid(polygon);
+      samplePoints = [centroid.geometry.coordinates];
+    }
+
+    console.log(`[ElevationStats] Sampling ${samplePoints.length} points across ${Math.round(areaAcres)} acres (cell: ${cellSize}km)`);
+
+    const elevations = await batchQueryElevations(samplePoints, 5);
+
+    if (elevations.length === 0) return null;
+
+    const high = Math.round(Math.max(...elevations));
+    const low = Math.round(Math.min(...elevations));
+    const mean = Math.round(elevations.reduce((a, b) => a + b, 0) / elevations.length);
+
+    console.log(`[ElevationStats] High: ${high} ft, Low: ${low} ft, Relief: ${high - low} ft (${elevations.length} samples)`);
+
+    return {
+      high,
+      low,
+      relief: high - low,
+      mean,
+      samples: elevations.length,
+      source: "USGS EPQS",
+    };
+  } catch (err: any) {
+    console.error("[ElevationStats] Error:", err.message);
+    return null;
+  }
 }

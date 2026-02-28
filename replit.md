@@ -50,6 +50,7 @@ A collaborative web app where users build virtual ranches. Users can browse, cre
 - `GET /api/water/groundwater?lat=&lng=&radius=` - USGS NWIS groundwater well data
 - `GET /api/water/precipitation?lat=&lng=&years=` - Open-Meteo historical precipitation
 - `GET /api/elevation?lat=&lng=` - elevation lookup (Open-Meteo → OpenTopoData → Gemini fallback)
+- `POST /api/elevation/stats` - stochastic polygon elevation sampling via USGS EPQS (body: `{boundaries: number[][]}`, returns high/low/relief/mean)
 
 ## External Data Sources (all free, no API keys)
 
@@ -59,6 +60,7 @@ A collaborative web app where users build virtual ranches. Users can browse, cre
 4. **Open-Meteo** - historical weather/precipitation + elevation (archive-api.open-meteo.com, api.open-meteo.com)
 5. **USGS NWIS** - groundwater well monitoring (waterservices.usgs.gov)
 6. **OpenTopoData** - USGS NED 10m elevation fallback (api.opentopodata.org)
+7. **USGS EPQS** - National Map elevation point query for polygon sampling (epqs.nationalmap.gov)
 
 ## Gemini AI Integration (requires GEMINI_API_KEY)
 

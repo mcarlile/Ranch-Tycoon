@@ -140,6 +140,21 @@ export async function fetchElevation(lat: number, lng: number): Promise<{
   return fetchJson(`/api/elevation?lat=${lat}&lng=${lng}`);
 }
 
+export async function fetchElevationStats(boundaries: number[][]): Promise<{
+  high: number;
+  low: number;
+  relief: number;
+  mean: number;
+  samples: number;
+  source: string;
+}> {
+  return fetchJson("/api/elevation/stats", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ boundaries }),
+  });
+}
+
 export async function fetchPrecipitation(lat: number, lng: number, years: number = 30): Promise<{
   year: number;
   inches: number;
