@@ -105,13 +105,13 @@ export default function Home() {
     setExtractSuccess(false);
     try {
       const data = await extractListing(newRanch.link);
-      const priceStr = data.askingPrice > 0 ? `$${data.askingPrice.toLocaleString()}` : '$0';
+      const extractedPrice = data.askingPrice || 0;
       setNewRanch(prev => ({
         ...prev,
         name: data.name || prev.name,
         description: data.description || prev.description,
-        price: data.askingPrice || prev.price,
-        priceStr,
+        price: extractedPrice,
+        priceStr: extractedPrice > 0 ? `$${extractedPrice.toLocaleString()}` : '',
         acres: data.acres || prev.acres,
         lat: data.lat || prev.lat,
         lng: data.lng || prev.lng,
@@ -130,7 +130,7 @@ export default function Home() {
 
   const handleCreate = () => {
     const price = newRanch.price || 1500000;
-    const priceStr = newRanch.priceStr || `$${price.toLocaleString()}`;
+    const priceStr = `$${price.toLocaleString()}`;
     createMutation.mutate({
       name: newRanch.name || 'New Ranch',
       description: newRanch.description || 'A beautiful new property.',
