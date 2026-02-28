@@ -14,8 +14,8 @@ import {
   ToggleButtonGroup,
   CircularProgress
 } from '@mui/material';
-import { Add as AddIcon, Remove as RemoveIcon, Home as HomeIcon, Delete as DeleteIcon, PanTool as PanToolIcon, Timeline as RoadIcon } from '@mui/icons-material';
-import { fetchRanch, fetchPlacedItems, placeItem, removeItem } from '@/lib/api';
+import { Add as AddIcon, Remove as RemoveIcon, Home as HomeIcon, Delete as DeleteIcon, PanTool as PanToolIcon, Timeline as RoadIcon, OpenInNew as OpenInNewIcon } from '@mui/icons-material';
+import { fetchRanch, fetchPlacedItems, placeItem, removeItem, lookupParcel } from '@/lib/api';
 import { queryClient } from '@/lib/queryClient';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer } from 'recharts';
 import { MapContainer, TileLayer, Marker, Polygon } from 'react-leaflet';
@@ -496,6 +496,14 @@ export default function RanchDetail() {
     enabled: ranchId > 0,
   });
 
+  const { data: parcelData, isLoading: parcelLoading } = useQuery({
+    queryKey: ['parcel', ranch?.lat, ranch?.lng],
+    queryFn: () => lookupParcel(ranch!.lat, ranch!.lng),
+    enabled: !!ranch,
+    staleTime: Infinity,
+    retry: 1,
+  });
+
   if (ranchLoading || !ranch) {
     return (
       <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
@@ -504,7 +512,10 @@ export default function RanchDetail() {
     );
   }
 
-  const boundaries = (ranch.boundaries as number[][] | null) || [];
+  const storedBoundaries = (ranch.boundaries as number[][] | null) || [];
+  const gisBoundaries = parcelData?.boundaries || [];
+  const boundaries = gisBoundaries.length >= 3 ? gisBoundaries : storedBoundaries;
+  const googleMapsUrl = `https://www.google.com/maps?q=${ranch.lat},${ranch.lng}`;
 
   return (
     <Box sx={{ flexGrow: 1, p: { xs: 1, sm: 3 }, minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
@@ -587,7 +598,7 @@ export default function RanchDetail() {
                 <Typography variant="overline" color="text.secondary">Total Acres</Typography>
                 <Typography variant="h4" fontFamily='"VT323", monospace'>{ranch.acres} AC</Typography>
               </Box>
-              <Box sx={{ mt: 3 }}>
+              <Box sx={{ mt: 3, display: 'flex', flexDirection: 'column', gap: 1 }}>
                 <Button 
                   data-testid="button-view-listing"
                   variant="contained" 
@@ -597,24 +608,46 @@ export default function RanchDetail() {
                 >
                   View Original Listing
                 </Button>
+                <Button 
+                  data-testid="button-view-google-maps"
+                  variant="outlined" 
+                  color="primary" 
+                  fullWidth 
+                  endIcon={<OpenInNewIcon />}
+                  onClick={() => window.open(googleMapsUrl, '_blank')}
+                >
+                  View in Google Maps
+                </Button>
               </Box>
             </CardContent>
           </Card>
 
           <Card sx={{ mb: 3 }}>
             <CardContent sx={{ p: 1, '&:last-child': { pb: 1 } }}>
-              <Typography variant="subtitle2" gutterBottom fontFamily='"VT323", monospace' fontSize="1.2rem">LOCATION</Typography>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
+                <Typography variant="subtitle2" fontFamily='"VT323", monospace' fontSize="1.2rem">LOCATION</Typography>
+                <Button
+                  data-testid="button-google-maps"
+                  size="small"
+                  variant="outlined"
+                  endIcon={<OpenInNewIcon sx={{ fontSize: '14px !important' }} />}
+                  onClick={() => window.open(googleMapsUrl, '_blank')}
+                  sx={{ fontFamily: '"VT323", monospace', fontSize: '0.85rem', py: 0, textTransform: 'none' }}
+                >
+                  Google Maps
+                </Button>
+              </Box>
               <Box sx={{ height: '200px', width: '100%', border: '2px solid #404040' }}>
                 <MapContainer 
                   center={[ranch.lat, ranch.lng]} 
-                  zoom={13} 
+                  zoom={boundaries.length >= 3 ? 15 : 13} 
                   style={{ height: '100%', width: '100%' }}
                 >
                   <TileLayer
                     attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
                     url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
                   />
-                  {boundaries.length > 0 ? (
+                  {boundaries.length >= 3 ? (
                     <Polygon 
                       positions={boundaries as [number, number][]} 
                       pathOptions={{ color: '#ffeb3b', weight: 3, fillColor: '#ffeb3b', fillOpacity: 0.2 }} 
@@ -624,6 +657,44 @@ export default function RanchDetail() {
                   )}
                 </MapContainer>
               </Box>
+              {parcelLoading && (
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1 }}>
+                  <CircularProgress size={12} />
+                  <Typography variant="caption" color="text.secondary" fontFamily='"VT323", monospace'>
+                    Querying county GIS records...
+                  </Typography>
+                </Box>
+              )}
+              {parcelData && parcelData.source !== 'none' && (
+                <Box sx={{ mt: 1, p: 0.5, backgroundColor: '#a5b5a5', border: '1px solid #808080' }}>
+                  <Typography variant="caption" fontFamily='"VT323", monospace' fontSize="0.85rem" display="block" data-testid="text-parcel-source">
+                    GIS Source: {parcelData.source}
+                  </Typography>
+                  {parcelData.parcelId && (
+                    <Typography variant="caption" fontFamily='"VT323", monospace' fontSize="0.85rem" display="block" data-testid="text-parcel-id">
+                      Parcel ID: {parcelData.parcelId}
+                    </Typography>
+                  )}
+                  {parcelData.owner && (
+                    <Typography variant="caption" fontFamily='"VT323", monospace' fontSize="0.85rem" display="block">
+                      Owner: {parcelData.owner}
+                    </Typography>
+                  )}
+                  {parcelData.address && (
+                    <Typography variant="caption" fontFamily='"VT323", monospace' fontSize="0.85rem" display="block">
+                      Situs: {parcelData.address}
+                    </Typography>
+                  )}
+                </Box>
+              )}
+              {parcelData && parcelData.source === 'none' && (
+                <Typography variant="caption" color="text.secondary" fontFamily='"VT323", monospace' sx={{ mt: 0.5, display: 'block' }}>
+                  No parcel boundary found in public GIS records
+                </Typography>
+              )}
+              <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
+                {ranch.lat.toFixed(6)}, {ranch.lng.toFixed(6)}
+              </Typography>
             </CardContent>
           </Card>
 

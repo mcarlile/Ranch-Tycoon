@@ -2,12 +2,32 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertRanchSchema, insertPlacedItemSchema } from "@shared/schema";
+import { lookupParcelBoundary } from "./parcelLookup";
 import { z } from "zod";
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+
+  app.get("/api/parcels/lookup", async (req, res) => {
+    const lat = parseFloat(req.query.lat as string);
+    const lng = parseFloat(req.query.lng as string);
+
+    if (isNaN(lat) || isNaN(lng)) {
+      return res.status(400).json({ message: "lat and lng query params required" });
+    }
+
+    try {
+      const result = await lookupParcelBoundary(lat, lng);
+      if (result) {
+        return res.json(result);
+      }
+      return res.json({ boundaries: [], source: "none", message: "No parcel found at these coordinates" });
+    } catch (err: any) {
+      return res.status(500).json({ message: err.message || "Parcel lookup failed" });
+    }
+  });
 
   app.get("/api/ranches", async (_req, res) => {
     const ranches = await storage.getRanches();

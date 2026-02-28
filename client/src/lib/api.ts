@@ -61,3 +61,13 @@ export async function removeItem(ranchId: number, tileX: number, tileY: number):
     body: JSON.stringify({ tileX, tileY }),
   });
 }
+
+export async function lookupParcel(lat: number, lng: number): Promise<{
+  boundaries: number[][];
+  source: string;
+  parcelId?: string;
+  owner?: string;
+  address?: string;
+}> {
+  return fetchJson(`/api/parcels/lookup?lat=${lat}&lng=${lng}`);
+}

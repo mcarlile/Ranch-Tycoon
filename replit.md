@@ -35,3 +35,11 @@ A collaborative web app where users build virtual ranches. Users can browse, cre
 - `GET /api/ranches/:id/items` - get placed items for ranch
 - `POST /api/ranches/:id/items` - place item on ranch
 - `DELETE /api/ranches/:id/items` - remove item from ranch
+- `GET /api/parcels/lookup?lat=&lng=` - lookup parcel boundaries from BLM PLSS / Census GIS
+
+## GIS Integration
+
+Server-side parcel boundary lookup queries real public GIS services:
+1. **BLM PLSS Quarter Section** (layer 3) - finest granularity, covers western US
+2. **BLM PLSS Section** (layer 2) - full section boundaries
+3. **Census TIGERweb** - census tract boundaries as fallback
