@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import { useLocation } from 'wouter';
+import { useQuery, useMutation } from '@tanstack/react-query';
 import { 
   Box, 
   Card, 
@@ -17,13 +18,15 @@ import {
   MenuItem,
   FormControl,
   InputLabel,
-  Tooltip
+  Tooltip,
+  CircularProgress
 } from '@mui/material';
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
 import L from 'leaflet';
-import { MOCK_RANCHES } from '@/lib/mockData';
+import { fetchRanches, createRanch } from '@/lib/api';
+import { queryClient } from '@/lib/queryClient';
+import type { Ranch } from '@shared/schema';
 
-// Fix Leaflet icon issue in React
 delete (L.Icon.Default.prototype as any)._getIconUrl;
 L.Icon.Default.mergeOptions({
   iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png',
@@ -33,12 +36,25 @@ L.Icon.Default.mergeOptions({
 
 export default function Home() {
   const [, setLocation] = useLocation();
-  const [ranches, setRanches] = useState(MOCK_RANCHES);
   const [openDialog, setOpenDialog] = useState(false);
-  const [newRanch, setNewRanch] = useState({ name: '', description: '', link: '' });
+  const [newRanch, setNewRanch] = useState({ name: '', description: '', link: '', addedBy: '' });
   
   const [sortBy, setSortBy] = useState('price-desc');
   const [filterByContributor, setFilterByContributor] = useState('all');
+
+  const { data: ranches = [], isLoading } = useQuery<Ranch[]>({
+    queryKey: ['ranches'],
+    queryFn: fetchRanches,
+  });
+
+  const createMutation = useMutation({
+    mutationFn: createRanch,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['ranches'] });
+      setOpenDialog(false);
+      setNewRanch({ name: '', description: '', link: '', addedBy: '' });
+    }
+  });
 
   const contributors = useMemo(() => {
     const unique = new Set(ranches.map(r => r.addedBy));
@@ -48,12 +64,10 @@ export default function Home() {
   const displayedRanches = useMemo(() => {
     let result = [...ranches];
     
-    // Filter
     if (filterByContributor !== 'all') {
       result = result.filter(r => r.addedBy === filterByContributor);
     }
     
-    // Sort
     result.sort((a, b) => {
       if (sortBy === 'price-asc') return a.price - b.price;
       if (sortBy === 'price-desc') return b.price - a.price;
@@ -66,27 +80,29 @@ export default function Home() {
   }, [ranches, sortBy, filterByContributor]);
 
   const handleCreate = () => {
-    // Mock adding a ranch
-    setRanches([
-      ...ranches,
-      {
-        id: Math.random().toString(),
-        name: newRanch.name || 'New Ranch',
-        description: newRanch.description || 'A beautiful new property.',
-        price: 1500000,
-        priceStr: '$1,500,000',
-        acres: 300,
-        lat: 39.5 + (Math.random() * 2 - 1),
-        lng: -105.0 + (Math.random() * 2 - 1),
-        waterRights: 'Unknown',
-        mlsLink: newRanch.link,
-        image: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=800&auto=format&fit=crop',
-        addedBy: 'You'
-      }
-    ]);
-    setOpenDialog(false);
-    setNewRanch({ name: '', description: '', link: '' });
+    createMutation.mutate({
+      name: newRanch.name || 'New Ranch',
+      description: newRanch.description || 'A beautiful new property.',
+      price: 1500000,
+      priceStr: '$1,500,000',
+      acres: 300,
+      lat: 39.5 + (Math.random() * 2 - 1),
+      lng: -105.0 + (Math.random() * 2 - 1),
+      boundaries: [],
+      waterRights: 'Unknown',
+      mlsLink: newRanch.link || '',
+      image: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=800&auto=format&fit=crop',
+      addedBy: newRanch.addedBy || 'Anonymous'
+    });
   };
+
+  if (isLoading) {
+    return (
+      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
+        <CircularProgress />
+      </Box>
+    );
+  }
 
   return (
     <Box sx={{ flexGrow: 1, p: { xs: 1, sm: 3 }, height: '100vh', display: 'flex', flexDirection: 'column' }}>
@@ -96,7 +112,7 @@ export default function Home() {
             Ranch Tycoon
           </Typography>
         </Paper>
-        <Button variant="contained" color="primary" onClick={() => setOpenDialog(true)}>
+        <Button data-testid="button-create-ranch" variant="contained" color="primary" onClick={() => setOpenDialog(true)}>
           Build New Ranch
         </Button>
       </Box>
@@ -106,6 +122,7 @@ export default function Home() {
           <FormControl size="small" sx={{ minWidth: 150 }}>
             <InputLabel>Sort By</InputLabel>
             <Select
+              data-testid="select-sort"
               value={sortBy}
               label="Sort By"
               onChange={(e) => setSortBy(e.target.value)}
@@ -121,6 +138,7 @@ export default function Home() {
           <FormControl size="small" sx={{ minWidth: 150 }}>
             <InputLabel>Contributor</InputLabel>
             <Select
+              data-testid="select-contributor"
               value={filterByContributor}
               label="Contributor"
               onChange={(e) => setFilterByContributor(e.target.value)}
@@ -136,7 +154,6 @@ export default function Home() {
       </Box>
 
       <Box sx={{ display: 'flex', flexGrow: 1, gap: 2, flexDirection: { xs: 'column', md: 'row' }, minHeight: 0 }}>
-        {/* Left Column: List */}
         <Box sx={{ 
           width: { xs: '100%', md: '300px' }, 
           flexShrink: 0, 
@@ -174,6 +191,7 @@ export default function Home() {
               }}
             >
               <Card 
+                data-testid={`card-ranch-${ranch.id}`}
                 sx={{ 
                   cursor: 'pointer',
                   display: 'flex',
@@ -205,7 +223,6 @@ export default function Home() {
           ))}
         </Box>
 
-        {/* Right Column: Map */}
         <Box sx={{ flexGrow: 1, height: { xs: '400px', md: '100%' } }}>
           <Paper sx={{ height: '100%', p: 0.5 }}>
             <MapContainer 
@@ -242,19 +259,29 @@ export default function Home() {
         </Box>
       </Box>
 
-      {/* Create Dialog */}
       <Dialog open={openDialog} onClose={() => setOpenDialog(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Survey New Land</DialogTitle>
         <DialogContent sx={{ mt: 2 }}>
           <TextField
             autoFocus
             margin="dense"
+            label="Your Name"
+            fullWidth
+            variant="outlined"
+            value={newRanch.addedBy}
+            onChange={(e) => setNewRanch({ ...newRanch, addedBy: e.target.value })}
+            data-testid="input-added-by"
+            sx={{ mb: 2, mt: 1 }}
+          />
+          <TextField
+            margin="dense"
             label="Ranch Name"
             fullWidth
             variant="outlined"
             value={newRanch.name}
             onChange={(e) => setNewRanch({ ...newRanch, name: e.target.value })}
-            sx={{ mb: 2, mt: 1 }}
+            data-testid="input-ranch-name"
+            sx={{ mb: 2 }}
           />
           <TextField
             margin="dense"
@@ -265,6 +292,7 @@ export default function Home() {
             variant="outlined"
             value={newRanch.description}
             onChange={(e) => setNewRanch({ ...newRanch, description: e.target.value })}
+            data-testid="input-description"
             sx={{ mb: 2 }}
           />
           <TextField
@@ -274,11 +302,14 @@ export default function Home() {
             variant="outlined"
             value={newRanch.link}
             onChange={(e) => setNewRanch({ ...newRanch, link: e.target.value })}
+            data-testid="input-mls-link"
           />
         </DialogContent>
         <DialogActions sx={{ p: 2 }}>
           <Button onClick={() => setOpenDialog(false)}>Cancel</Button>
-          <Button onClick={handleCreate} variant="contained" color="primary">Construct</Button>
+          <Button data-testid="button-submit-ranch" onClick={handleCreate} variant="contained" color="primary" disabled={createMutation.isPending}>
+            {createMutation.isPending ? 'Building...' : 'Construct'}
+          </Button>
         </DialogActions>
       </Dialog>
     </Box>

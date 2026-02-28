@@ -18,6 +18,7 @@
     "@jridgewell/trace-mapping": "^0.3.25",
     "@mui/icons-material": "^7.3.8",
     "@mui/material": "^7.3.8",
+    "@neondatabase/serverless": "^1.0.2",
     "@radix-ui/react-accordion": "^1.2.12",
     "@radix-ui/react-alert-dialog": "^1.1.15",
     "@radix-ui/react-aspect-ratio": "^1.1.8",

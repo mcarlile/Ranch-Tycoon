@@ -1,16 +1,72 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { insertRanchSchema, insertPlacedItemSchema } from "@shared/schema";
+import { z } from "zod";
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  // put application routes here
-  // prefix all routes with /api
 
-  // use storage to perform CRUD operations on the storage interface
-  // e.g. storage.insertUser(user) or storage.getUserByUsername(username)
+  app.get("/api/ranches", async (_req, res) => {
+    const ranches = await storage.getRanches();
+    res.json(ranches);
+  });
+
+  app.get("/api/ranches/:id", async (req, res) => {
+    const id = parseInt(req.params.id);
+    if (isNaN(id)) return res.status(400).json({ message: "Invalid ID" });
+
+    const ranch = await storage.getRanch(id);
+    if (!ranch) return res.status(404).json({ message: "Ranch not found" });
+
+    res.json(ranch);
+  });
+
+  app.post("/api/ranches", async (req, res) => {
+    const parsed = insertRanchSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ message: "Invalid ranch data", errors: parsed.error.flatten() });
+    }
+
+    const ranch = await storage.createRanch(parsed.data);
+    res.status(201).json(ranch);
+  });
+
+  app.get("/api/ranches/:id/items", async (req, res) => {
+    const ranchId = parseInt(req.params.id);
+    if (isNaN(ranchId)) return res.status(400).json({ message: "Invalid ID" });
+
+    const items = await storage.getPlacedItems(ranchId);
+    res.json(items);
+  });
+
+  app.post("/api/ranches/:id/items", async (req, res) => {
+    const ranchId = parseInt(req.params.id);
+    if (isNaN(ranchId)) return res.status(400).json({ message: "Invalid ID" });
+
+    const parsed = insertPlacedItemSchema.safeParse({ ...req.body, ranchId });
+    if (!parsed.success) {
+      return res.status(400).json({ message: "Invalid item data", errors: parsed.error.flatten() });
+    }
+
+    const item = await storage.setPlacedItem(parsed.data);
+    res.status(201).json(item);
+  });
+
+  app.delete("/api/ranches/:id/items", async (req, res) => {
+    const ranchId = parseInt(req.params.id);
+    if (isNaN(ranchId)) return res.status(400).json({ message: "Invalid ID" });
+
+    const { tileX, tileY } = req.body;
+    if (typeof tileX !== "number" || typeof tileY !== "number") {
+      return res.status(400).json({ message: "tileX and tileY are required" });
+    }
+
+    await storage.removePlacedItem(ranchId, tileX, tileY);
+    res.status(204).send();
+  });
 
   return httpServer;
 }

@@ -1,4 +1,5 @@
 import { useRoute, useLocation } from 'wouter';
+import { useQuery, useMutation } from '@tanstack/react-query';
 import { 
   Box, 
   Card, 
@@ -10,22 +11,18 @@ import {
   Grid,
   IconButton,
   ToggleButton,
-  ToggleButtonGroup
+  ToggleButtonGroup,
+  CircularProgress
 } from '@mui/material';
-import AddIcon from '@mui/icons-material/Add';
-import RemoveIcon from '@mui/icons-material/Remove';
-import HomeIcon from '@mui/icons-material/Home';
-import AddRoadIcon from '@mui/icons-material/AddRoad';
-import DeleteIcon from '@mui/icons-material/Delete';
-import PanToolIcon from '@mui/icons-material/PanTool';
-import ExploreIcon from '@mui/icons-material/Explore';
-import { MOCK_RANCHES } from '@/lib/mockData';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, BarChart, Bar } from 'recharts';
+import { Add as AddIcon, Remove as RemoveIcon, Home as HomeIcon, Delete as DeleteIcon, PanTool as PanToolIcon, Timeline as RoadIcon } from '@mui/icons-material';
+import { fetchRanch, fetchPlacedItems, placeItem, removeItem } from '@/lib/api';
+import { queryClient } from '@/lib/queryClient';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer } from 'recharts';
 import { MapContainer, TileLayer, Marker, Polygon } from 'react-leaflet';
 import L from 'leaflet';
 import { useMemo, useState, useRef } from 'react';
+import type { Ranch, PlacedItem } from '@shared/schema';
 
-// Fix Leaflet icon issue
 delete (L.Icon.Default.prototype as any)._getIconUrl;
 L.Icon.Default.mergeOptions({
   iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png',
@@ -33,13 +30,11 @@ L.Icon.Default.mergeOptions({
   shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
 });
 
-// Mock historic precip data
 const precipData = Array.from({ length: 50 }).map((_, i) => ({
   year: 1974 + i,
-  inches: 12 + Math.sin(i) * 5 + Math.random() * 4
+  inches: +(12 + Math.sin(i * 0.5) * 5 + Math.sin(i * 0.13) * 3).toFixed(1)
 }));
 
-// Ray-casting algorithm for point in polygon
 function pointInPolygon(point: number[], vs: number[][]) {
     let x = point[0], y = point[1];
     let inside = false;
@@ -53,7 +48,6 @@ function pointInPolygon(point: number[], vs: number[][]) {
     return inside;
 }
 
-// Simple seeded random number generator
 function mulberry32(a: number) {
     return function() {
       var t = a += 0x6D2B79F5;
@@ -63,7 +57,7 @@ function mulberry32(a: number) {
     }
 }
 
-function IsometricMap({ ranch }: { ranch: any }) {
+function IsometricMap({ ranch, placedItemsData }: { ranch: Ranch, placedItemsData: PlacedItem[] }) {
   const tileSize = 8;
   const GRID_SIZE = 80;
   
@@ -72,12 +66,29 @@ function IsometricMap({ ranch }: { ranch: any }) {
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const dragStartRef = useRef({ x: 0, y: 0 });
-
-  // Builder tools
   const [activeTool, setActiveTool] = useState<string>('pan');
-  const [placedItems, setPlacedItems] = useState<Record<string, string>>({});
 
-  const boundaries = ranch.boundaries || [];
+  const placeMutation = useMutation({
+    mutationFn: (vars: { tileX: number; tileY: number; itemType: string }) =>
+      placeItem(ranch.id, vars.tileX, vars.tileY, vars.itemType),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['placedItems', ranch.id] }),
+  });
+
+  const removeMutation = useMutation({
+    mutationFn: (vars: { tileX: number; tileY: number }) =>
+      removeItem(ranch.id, vars.tileX, vars.tileY),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['placedItems', ranch.id] }),
+  });
+
+  const placedItemsMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    placedItemsData.forEach(item => {
+      map[`${item.tileX}-${item.tileY}`] = item.itemType;
+    });
+    return map;
+  }, [placedItemsData]);
+
+  const boundaries = (ranch.boundaries as number[][] | null) || [];
   
   let minLat = Infinity, maxLat = -Infinity;
   let minLng = Infinity, maxLng = -Infinity;
@@ -94,7 +105,6 @@ function IsometricMap({ ranch }: { ranch: any }) {
     minLng = ranch.lng - 0.01; maxLng = ranch.lng + 0.01;
   }
 
-  // Generate grid terrain
   const grid = useMemo(() => {
     const seedNum = Math.floor((ranch.lat + ranch.lng) * 100000);
     const rng = mulberry32(seedNum);
@@ -122,15 +132,15 @@ function IsometricMap({ ranch }: { ranch: any }) {
         
         elevation = Math.max(0, elevation + 8);
         
-        let type = 0; // grass
+        let type = 0;
         
         if (elevation < 1.5) {
-            type = 1; // water
+            type = 1;
             elevation = 1;
         } else {
             const noiseRoad = Math.sin(x * 0.1 + y * 0.1);
-            if (noiseRoad > 0.9 && noiseRoad < 0.95 && type === 0) type = 3; // default road
-            if (type === 0 && elevation > 3 && elevation < 10 && rng() > 0.9) type = 2; // tree
+            if (noiseRoad > 0.9 && noiseRoad < 0.95 && type === 0) type = 3;
+            if (type === 0 && elevation > 3 && elevation < 10 && rng() > 0.9) type = 2;
         }
         
         row.push({
@@ -176,21 +186,13 @@ function IsometricMap({ ranch }: { ranch: any }) {
   };
 
   const handleTileClick = (x: number, y: number, cellType: number) => {
-    if (activeTool === 'pan' || cellType === 1) return; // Can't build on water right now
-
-    const key = `${x}-${y}`;
+    if (activeTool === 'pan' || cellType === 1) return;
     
-    setPlacedItems(prev => {
-      const next = { ...prev };
-      
-      if (activeTool === 'eraser') {
-        delete next[key];
-      } else {
-        // Can build 3x3 houses, etc but for prototype a 1x1 or 2x2 css block works
-        next[key] = activeTool;
-      }
-      return next;
-    });
+    if (activeTool === 'eraser') {
+      removeMutation.mutate({ tileX: x, tileY: y });
+    } else {
+      placeMutation.mutate({ tileX: x, tileY: y, itemType: activeTool });
+    }
   };
 
   return (
@@ -212,7 +214,7 @@ function IsometricMap({ ranch }: { ranch: any }) {
       onMouseLeave={handleMouseUp}
     >
       
-      {/* Top Left: Compass */}
+      {/* Compass */}
       <Box sx={{
         position: 'absolute',
         top: 20,
@@ -239,7 +241,6 @@ function IsometricMap({ ranch }: { ranch: any }) {
           <Typography sx={{ position: 'absolute', bottom: 2, left: '50%', transform: 'translateX(-50%)', fontSize: '0.7rem', fontFamily: '"VT323", monospace' }}>S</Typography>
           <Typography sx={{ position: 'absolute', right: 4, top: '50%', transform: 'translateY(-50%)', fontSize: '0.7rem', fontFamily: '"VT323", monospace' }}>E</Typography>
           <Typography sx={{ position: 'absolute', left: 4, top: '50%', transform: 'translateY(-50%)', fontSize: '0.7rem', fontFamily: '"VT323", monospace' }}>W</Typography>
-          {/* Compass needle */}
           <Box sx={{
             position: 'absolute',
             top: '20%',
@@ -261,7 +262,7 @@ function IsometricMap({ ranch }: { ranch: any }) {
         </Box>
       </Box>
 
-      {/* Toolbox HUD (Bottom Left) */}
+      {/* Toolbox */}
       <Box sx={{
         position: 'absolute',
         bottom: 20,
@@ -277,20 +278,20 @@ function IsometricMap({ ranch }: { ranch: any }) {
         <ToggleButtonGroup
           value={activeTool}
           exclusive
-          onChange={(e, val) => { if(val) setActiveTool(val) }}
+          onChange={(_, val) => { if(val) setActiveTool(val) }}
           size="small"
           sx={{ backgroundColor: '#dfdfdf' }}
         >
-          <ToggleButton value="pan" title="Pan Map">
+          <ToggleButton value="pan" title="Pan Map" data-testid="tool-pan">
             <PanToolIcon fontSize="small" />
           </ToggleButton>
-          <ToggleButton value="house" title="Build House">
+          <ToggleButton value="house" title="Build House" data-testid="tool-house">
             <HomeIcon fontSize="small" />
           </ToggleButton>
-          <ToggleButton value="road" title="Build Road">
-            <AddRoadIcon fontSize="small" />
+          <ToggleButton value="road" title="Build Road" data-testid="tool-road">
+            <RoadIcon fontSize="small" />
           </ToggleButton>
-          <ToggleButton value="eraser" title="Demolish">
+          <ToggleButton value="eraser" title="Demolish" data-testid="tool-eraser">
             <DeleteIcon fontSize="small" />
           </ToggleButton>
         </ToggleButtonGroup>
@@ -325,8 +326,8 @@ function IsometricMap({ ranch }: { ranch: any }) {
           ROTATE
         </Typography>
         <Box sx={{ display: 'flex', gap: 1, justifyContent: 'center' }}>
-          <Button variant="contained" size="small" sx={{ minWidth: 0, p: 0.5 }} onClick={() => setRotation(r => r - 45)}>↺</Button>
-          <Button variant="contained" size="small" sx={{ minWidth: 0, p: 0.5 }} onClick={() => setRotation(r => r + 45)}>↻</Button>
+          <Button variant="contained" size="small" sx={{ minWidth: 0, p: 0.5 }} onClick={() => setRotation(r => r - 45)}>&#8634;</Button>
+          <Button variant="contained" size="small" sx={{ minWidth: 0, p: 0.5 }} onClick={() => setRotation(r => r + 45)}>&#8635;</Button>
         </Box>
         <Button size="small" onClick={resetView} sx={{ mt: 1, fontSize: '0.7rem' }}>Reset View</Button>
       </Box>
@@ -340,7 +341,6 @@ function IsometricMap({ ranch }: { ranch: any }) {
         justifyContent: 'center',
         transform: `translate(${pan.x}px, ${pan.y}px)`
       }}>
-        {/* 3D Transform Container */}
         <Box sx={{
           transform: `scale(${zoom}) rotateX(60deg) rotateZ(${rotation}deg)`,
           transformStyle: 'preserve-3d',
@@ -353,7 +353,7 @@ function IsometricMap({ ranch }: { ranch: any }) {
             row.map((cell, x) => {
               if (cell === null) return null;
 
-              const placedItem = placedItems[`${x}-${y}`];
+              const placed = placedItemsMap[`${x}-${y}`];
 
               return (
                 <Box
@@ -366,79 +366,67 @@ function IsometricMap({ ranch }: { ranch: any }) {
                     left: x * tileSize,
                     top: y * tileSize,
                     backgroundColor: 
-                      placedItem === 'road' ? '#8b7355' : // built road
-                      cell.type === 1 ? '#4a90e2' : // water
-                      cell.type === 3 ? '#8b7355' : // dirt road
-                      cell.baseColor, // grass variant
+                      placed === 'road' ? '#8b7355' :
+                      cell.type === 1 ? '#4a90e2' :
+                      cell.type === 3 ? '#8b7355' :
+                      cell.baseColor,
                     
                     transform: `translateZ(${cell.elevation * 2}px)`,
                     transformStyle: 'preserve-3d',
                     boxShadow: 'inset 0 0 2px rgba(0,0,0,0.3)',
                     
                     '&:hover': activeTool !== 'pan' ? {
-                      '&::before': {
-                        content: '""',
-                        position: 'absolute',
-                        inset: 0,
-                        backgroundColor: 'rgba(255,255,255,0.4)',
-                        zIndex: 10
-                      }
+                      outline: '1px solid rgba(255,255,255,0.6)',
+                      zIndex: 100
                     } : {},
-
-                    // Dirt walls for cliffs
-                    ...(cell.type !== 1 ? {
-                      '& > .wall-south': {
-                        content: '""',
-                        position: 'absolute',
-                        width: '100%',
-                        height: `${cell.elevation * 2 + 10}px`,
-                        background: '#5a3d24',
-                        bottom: 0,
-                        left: 0,
-                        transformOrigin: 'bottom',
-                        transform: 'rotateX(-90deg)',
-                      },
-                      '& > .wall-east': {
-                        content: '""',
-                        position: 'absolute',
-                        width: `${cell.elevation * 2 + 10}px`,
-                        height: '100%',
-                        background: '#4a3018',
-                        top: 0,
-                        right: 0,
-                        transformOrigin: 'right',
-                        transform: 'rotateY(90deg)',
-                      }
-                    } : {})
                   }}
                 >
-                  {cell.type !== 1 && <Box className="wall-south" />}
-                  {cell.type !== 1 && <Box className="wall-east" />}
-
-                  {/* Built House */}
-                  {placedItem === 'house' && (
+                  {cell.type !== 1 && (
                     <Box sx={{
                       position: 'absolute',
-                      width: tileSize * 2, // span slightly outside
-                      height: tileSize * 2,
-                      backgroundColor: '#e0e0e0', // house walls
+                      width: '100%',
+                      height: `${cell.elevation * 2 + 10}px`,
+                      background: '#5a3d24',
                       bottom: 0,
                       left: 0,
-                      transform: 'translateZ(0px)', // sit on ground
+                      transformOrigin: 'bottom',
+                      transform: 'rotateX(-90deg)',
+                    }} />
+                  )}
+                  {cell.type !== 1 && (
+                    <Box sx={{
+                      position: 'absolute',
+                      width: `${cell.elevation * 2 + 10}px`,
+                      height: '100%',
+                      background: '#4a3018',
+                      top: 0,
+                      right: 0,
+                      transformOrigin: 'right',
+                      transform: 'rotateY(90deg)',
+                    }} />
+                  )}
+
+                  {placed === 'house' && (
+                    <Box sx={{
+                      position: 'absolute',
+                      width: tileSize * 2,
+                      height: tileSize * 2,
+                      backgroundColor: '#e0e0e0',
+                      bottom: 0,
+                      left: 0,
+                      transform: 'translateZ(0px)',
                       transformStyle: 'preserve-3d',
                       zIndex: 5,
                       boxShadow: 'inset -2px -2px 0px rgba(0,0,0,0.2)'
                     }}>
-                      {/* House Roof */}
                       <Box sx={{
                         position: 'absolute',
                         width: '100%',
                         height: '100%',
-                        backgroundColor: '#a33', // red roof
-                        transform: 'translateZ(10px)', // roof height
+                        backgroundColor: '#a33',
+                        transform: 'translateZ(10px)',
                         border: '1px solid rgba(0,0,0,0.5)'
                       }} />
-                      {/* House South Wall */}
                       <Box sx={{
                         position: 'absolute',
                         width: '100%',
@@ -450,7 +438,6 @@ function IsometricMap({ ranch }: { ranch: any }) {
                         transform: 'rotateX(-90deg)',
                         border: '1px solid rgba(0,0,0,0.2)'
                       }} />
-                      {/* House East Wall */}
                       <Box sx={{
                         position: 'absolute',
                         width: '10px',
@@ -465,8 +452,7 @@ function IsometricMap({ ranch }: { ranch: any }) {
                     </Box>
                   )}
 
-                  {/* Natural Tree */}
-                  {cell.type === 2 && placedItem !== 'house' && placedItem !== 'road' && (
+                  {cell.type === 2 && placed !== 'house' && placed !== 'road' && (
                     <Box sx={{
                       position: 'absolute',
                       width: tileSize * 0.8,
@@ -474,7 +460,7 @@ function IsometricMap({ ranch }: { ranch: any }) {
                       backgroundColor: '#1a4314',
                       bottom: '50%',
                       left: '10%',
-                      transform: `rotateX(-90deg) rotateY(${-rotation}deg)`, // Billboard counter-rotation
+                      transform: `rotateX(-90deg) rotateY(${-rotation}deg)`,
                       transformOrigin: 'bottom center',
                       boxShadow: 'inset -2px 0 4px rgba(0,0,0,0.5)',
                       transition: isDragging ? 'none' : 'transform 0.3s ease',
@@ -496,7 +482,29 @@ export default function RanchDetail() {
   const [, params] = useRoute('/ranch/:id');
   const [, setLocation] = useLocation();
   
-  const ranch = MOCK_RANCHES.find(r => r.id === params?.id) || MOCK_RANCHES[0];
+  const ranchId = parseInt(params?.id || '0');
+
+  const { data: ranch, isLoading: ranchLoading } = useQuery<Ranch>({
+    queryKey: ['ranch', ranchId],
+    queryFn: () => fetchRanch(ranchId),
+    enabled: ranchId > 0,
+  });
+
+  const { data: placedItemsData = [] } = useQuery<PlacedItem[]>({
+    queryKey: ['placedItems', ranchId],
+    queryFn: () => fetchPlacedItems(ranchId),
+    enabled: ranchId > 0,
+  });
+
+  if (ranchLoading || !ranch) {
+    return (
+      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
+        <CircularProgress />
+      </Box>
+    );
+  }
+
+  const boundaries = (ranch.boundaries as number[][] | null) || [];
 
   return (
     <Box sx={{ flexGrow: 1, p: { xs: 1, sm: 3 }, minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
@@ -518,7 +526,6 @@ export default function RanchDetail() {
       </Box>
 
       <Grid container spacing={3}>
-        {/* Isometric View - Main Focus */}
         <Grid item xs={12} md={8}>
           <Paper sx={{ height: '600px', p: 0.5, mb: 3, display: 'flex', flexDirection: 'column' }}>
             <Box sx={{ 
@@ -534,11 +541,10 @@ export default function RanchDetail() {
               <span>TOPOGRAPHIC DATA LOADED</span>
             </Box>
             <Box sx={{ flexGrow: 1, width: '100%', position: 'relative' }}>
-              <IsometricMap ranch={ranch} />
+              <IsometricMap ranch={ranch} placedItemsData={placedItemsData} />
             </Box>
           </Paper>
 
-          {/* Precipitation Chart */}
           <Card>
             <CardContent>
               <Typography variant="h5" gutterBottom color="primary">
@@ -567,7 +573,6 @@ export default function RanchDetail() {
           </Card>
         </Grid>
 
-        {/* Right Column Data */}
         <Grid item xs={12} md={4}>
           <Card sx={{ mb: 3 }}>
             <CardContent>
@@ -585,6 +590,7 @@ export default function RanchDetail() {
               </Box>
               <Box sx={{ mt: 3 }}>
                 <Button 
+                  data-testid="button-view-listing"
                   variant="contained" 
                   color="primary" 
                   fullWidth 
@@ -596,7 +602,6 @@ export default function RanchDetail() {
             </CardContent>
           </Card>
 
-          {/* Satellite Map Module */}
           <Card sx={{ mb: 3 }}>
             <CardContent sx={{ p: 1, '&:last-child': { pb: 1 } }}>
               <Typography variant="subtitle2" gutterBottom fontFamily='"VT323", monospace' fontSize="1.2rem">
@@ -612,9 +617,9 @@ export default function RanchDetail() {
                     attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
                     url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
                   />
-                  {ranch.boundaries && ranch.boundaries.length > 0 ? (
+                  {boundaries.length > 0 ? (
                     <Polygon 
-                      positions={ranch.boundaries as [number, number][]} 
+                      positions={boundaries as [number, number][]} 
                       pathOptions={{ color: '#ffeb3b', weight: 3, fillColor: '#ffeb3b', fillOpacity: 0.2 }} 
                     />
                   ) : (
@@ -647,14 +652,14 @@ export default function RanchDetail() {
                 <Grid container spacing={1}>
                   <Grid item xs={6}>
                     <Typography variant="caption">Avg Static Level</Typography>
-                    <Typography variant="h6" fontFamily='"VT323", monospace'>
-                      {Math.floor(Math.random() * 100 + 50)} ft
+                    <Typography variant="h6" fontFamily='"VT323", monospace' data-testid="text-static-level">
+                      {Math.floor(ranch.lat * 3 + 50)} ft
                     </Typography>
                   </Grid>
                   <Grid item xs={6}>
                     <Typography variant="caption">Avg Total Depth</Typography>
-                    <Typography variant="h6" fontFamily='"VT323", monospace'>
-                      {Math.floor(Math.random() * 400 + 200)} ft
+                    <Typography variant="h6" fontFamily='"VT323", monospace' data-testid="text-total-depth">
+                      {Math.floor(ranch.lng * -2 + 100)} ft
                     </Typography>
                   </Grid>
                 </Grid>
