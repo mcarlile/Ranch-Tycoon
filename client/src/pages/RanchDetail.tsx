@@ -313,7 +313,7 @@ export default function RanchDetail() {
         </Box>
       </Paper>
 
-      <Card sx={{ mb: 3 }}>
+      <Card sx={{ mb: 3, position: 'relative', zIndex: 0, isolation: 'isolate' }}>
         <CardContent>
           <Typography variant="h5" gutterBottom color="primary">
             Historic Precipitation
@@ -328,7 +328,7 @@ export default function RanchDetail() {
               <Typography variant="body2" fontFamily='"VT323", monospace'>Fetching precipitation records...</Typography>
             </Box>
           ) : precipData && precipData.length > 0 ? (
-            <Box sx={{ height: 250, width: '100%' }}>
+            <Box sx={{ height: 250, width: '100%', position: 'relative', zIndex: 0, overflow: 'hidden' }}>
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={precipData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#808080" />
@@ -342,6 +342,7 @@ export default function RanchDetail() {
                       borderRadius: 0
                     }}
                     formatter={(value: number) => [`${value}"`, 'Precipitation']}
+                    wrapperStyle={{ zIndex: 10 }}
                   />
                   <Bar dataKey="inches" fill="#2d5f2e" />
                 </BarChart>
@@ -501,7 +502,7 @@ export default function RanchDetail() {
         </CardContent>
       </Card>
 
-      <Card sx={{ mb: 3 }}>
+      <Card sx={{ mb: 3, position: 'relative', zIndex: 0, isolation: 'isolate' }}>
         <CardContent sx={{ p: 1, '&:last-child': { pb: 1 } }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
             <Typography variant="subtitle2" fontFamily='"VT323", monospace' fontSize="1.2rem">LOCATION</Typography>
@@ -529,7 +530,7 @@ export default function RanchDetail() {
               {boundaries.length >= 3 ? (
                 <Polygon 
                   positions={boundaries as [number, number][]} 
-                  pathOptions={{ color: '#ffeb3b', weight: 3, fillColor: '#ffeb3b', fillOpacity: 0.2 }} 
+                  pathOptions={{ color: '#ff5722', weight: 3, fillColor: '#ffeb3b', fillOpacity: 0.15, dashArray: '8 4' }} 
                 />
               ) : (
                 <Marker position={[ranch.lat, ranch.lng]} />
