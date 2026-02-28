@@ -20,9 +20,9 @@ import {
 import { OpenInNew as OpenInNewIcon, WaterDrop as WaterDropIcon, Terrain as TerrainIcon, SportsEsports as GamepadIcon } from '@mui/icons-material';
 import { fetchRanch, fetchPlacedItems, lookupParcel, reverseGeocode, fetchGroundwater, fetchPrecipitation, fetchElevation, fetchElevationStats, fetchTaxHistory } from '@/lib/api';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer } from 'recharts';
-import { MapContainer, TileLayer, Marker, Polygon } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Polygon, useMap } from 'react-leaflet';
 import L from 'leaflet';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import type { Ranch, PlacedItem } from '@shared/schema';
 
 delete (L.Icon.Default.prototype as any)._getIconUrl;
@@ -31,6 +31,20 @@ L.Icon.Default.mergeOptions({
   iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png',
   shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
 });
+
+function MapBoundsUpdater({ boundaries, center }: { boundaries: number[][]; center: [number, number] }) {
+  const map = useMap();
+  useEffect(() => {
+    if (boundaries.length >= 3) {
+      const latLngs = boundaries.map(([lat, lng]) => L.latLng(lat, lng));
+      const bounds = L.latLngBounds(latLngs);
+      map.fitBounds(bounds, { padding: [20, 20], maxZoom: 16 });
+    } else {
+      map.setView(center, 13);
+    }
+  }, [map, boundaries, center]);
+  return null;
+}
 
 function pointInPolygon(point: number[], vs: number[][]) {
     let x = point[0], y = point[1];
@@ -246,7 +260,7 @@ export default function RanchDetail() {
   const taxState = geoData?.state || ranch?.state || "";
   const taxApn = ranch?.apn || parcelData?.parcelId || "";
 
-  const { data: taxData, isLoading: taxLoading } = useQuery({
+  const { data: taxData, isLoading: taxLoading, error: taxError } = useQuery({
     queryKey: ['taxHistory', taxApn, taxCounty],
     queryFn: () => fetchTaxHistory(taxApn, taxCounty, taxState),
     enabled: !!ranch && !!taxApn && taxApn.length > 0,
@@ -487,24 +501,24 @@ export default function RanchDetail() {
               Google Maps
             </Button>
           </Box>
-          <Box sx={{ height: '200px', width: '100%', border: '2px solid #404040' }}>
+          <Box sx={{ height: '250px', width: '100%', border: '2px solid #404040' }}>
             <MapContainer 
               center={[ranch.lat, ranch.lng]} 
-              zoom={boundaries.length >= 3 ? 15 : 13} 
+              zoom={13} 
               style={{ height: '100%', width: '100%' }}
             >
               <TileLayer
                 attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
                 url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
               />
-              {boundaries.length >= 3 ? (
+              <MapBoundsUpdater boundaries={boundaries} center={[ranch.lat, ranch.lng]} />
+              {boundaries.length >= 3 && (
                 <Polygon 
                   positions={boundaries as [number, number][]} 
                   pathOptions={{ color: '#ff5722', weight: 3, fillColor: '#ffeb3b', fillOpacity: 0.15, dashArray: '8 4' }} 
                 />
-              ) : (
-                <Marker position={[ranch.lat, ranch.lng]} />
               )}
+              <Marker position={[ranch.lat, ranch.lng]} />
             </MapContainer>
           </Box>
           {parcelLoading && (
@@ -736,6 +750,15 @@ export default function RanchDetail() {
                 <CircularProgress size={16} />
                 <Typography variant="body2" fontFamily='"VT323", monospace'>Searching county tax records...</Typography>
               </Box>
+            ) : taxError ? (
+              <Paper elevation={0} sx={{ p: 2, backgroundColor: '#f8d7da', border: '1px solid #f5c6cb' }}>
+                <Typography variant="body2" fontFamily='"VT323", monospace' color="error" data-testid="text-tax-error">
+                  Failed to retrieve tax records: {(taxError as Error).message || 'Gemini could not find tax data for this parcel.'}
+                </Typography>
+                <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
+                  The county tax portal may not be indexed or the APN format may differ from what the assessor uses.
+                </Typography>
+              </Paper>
             ) : taxData && taxData.length > 0 ? (
               <Box sx={{ overflowX: 'auto', border: '1px solid #808080', backgroundColor: '#c3c7cb' }}>
                 <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem', fontFamily: '"VT323", monospace' }}>
