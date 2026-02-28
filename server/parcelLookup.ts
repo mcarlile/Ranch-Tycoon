@@ -1,3 +1,6 @@
+import { discoverParcelEndpoint } from "./gisScout";
+import { reverseGeocode } from "./geoLookup";
+
 interface ParcelResult {
   boundaries: number[][];
   source: string;
@@ -139,12 +142,47 @@ async function queryGenericArcGIS(serviceUrl: string, serviceName: string, lat: 
   };
 }
 
+async function queryCountyParcelsViaScout(lat: number, lng: number): Promise<ParcelResult | null> {
+  try {
+    const geo = await reverseGeocode(lat, lng);
+    if (!geo || geo.county === "Unknown" || geo.state === "Unknown") return null;
+
+    const countyName = geo.county.replace(/\s*County\s*/i, "").trim();
+    const stateName = geo.state;
+
+    console.log(`[GIS Scout] Discovering parcel endpoint for ${countyName} County, ${stateName}...`);
+    const endpoint = await discoverParcelEndpoint(countyName, stateName);
+    if (!endpoint) {
+      console.log(`[GIS Scout] No endpoint found for ${countyName} County, ${stateName}`);
+      return null;
+    }
+
+    console.log(`[GIS Scout] Found: ${endpoint.serviceName} -> ${endpoint.queryUrl}`);
+    const result = await queryGenericArcGIS(
+      `${endpoint.queryUrl}/query`,
+      `GIS Scout: ${endpoint.serviceName}`,
+      lat,
+      lng
+    );
+
+    if (result) {
+      console.log(`[GIS Scout] Got parcel boundaries from ${endpoint.serviceName}`);
+    }
+    return result;
+  } catch (err) {
+    console.log(`[GIS Scout] Error:`, err);
+    return null;
+  }
+}
+
 export async function lookupParcelBoundary(lat: number, lng: number): Promise<ParcelResult | null> {
-  const [plssIntersected, plssSection] = await Promise.all([
+  const [plssIntersected, plssSection, countyResult] = await Promise.all([
     queryBLM_PLSS_Intersected(lat, lng).catch(() => null),
     queryBLM_PLSS_Section(lat, lng).catch(() => null),
+    queryCountyParcelsViaScout(lat, lng).catch(() => null),
   ]);
 
+  if (countyResult) return countyResult;
   if (plssIntersected) return plssIntersected;
   if (plssSection) return plssSection;
 

@@ -44,7 +44,8 @@ A collaborative web app where users build virtual ranches. Users can browse, cre
 - `GET /api/ranches/:id/items` - get placed items for ranch
 - `POST /api/ranches/:id/items` - place item on ranch
 - `DELETE /api/ranches/:id/items` - remove item from ranch
-- `GET /api/parcels/lookup?lat=&lng=` - lookup parcel boundaries from BLM PLSS / Census GIS
+- `POST /api/listings/extract` - extract listing data from URL via Gemini (name, price, acres, lat/lng, address)
+- `GET /api/parcels/lookup?lat=&lng=` - lookup parcel boundaries (Gemini GIS Scout → BLM PLSS → Census)
 - `GET /api/geo/reverse?lat=&lng=` - reverse geocode for location metadata (OSM Nominatim)
 - `GET /api/water/groundwater?lat=&lng=&radius=` - USGS NWIS groundwater well data
 - `GET /api/water/precipitation?lat=&lng=&years=` - Open-Meteo historical precipitation
@@ -56,3 +57,12 @@ A collaborative web app where users build virtual ranches. Users can browse, cre
 3. **OSM Nominatim** - reverse geocoding (nominatim.openstreetmap.org)
 4. **Open-Meteo** - historical weather/precipitation (archive-api.open-meteo.com)
 5. **USGS NWIS** - groundwater well monitoring (waterservices.usgs.gov)
+
+## Gemini AI Integration (requires GEMINI_API_KEY)
+
+- **Listing Extractor** (`server/listingExtractor.ts`): Extracts property details from listing URLs using Gemini 2.5 Flash with google_search tool. Domain-allowlisted for security.
+- **GIS Scout** (`server/gisScout.ts`): Uses Gemini to discover county-specific ArcGIS REST endpoints for parcel data. Three-tier strategy:
+  1. Gemini searches for county/state GIS portal and discovers the ArcGIS FeatureServer URL
+  2. Validates the discovered endpoint responds correctly
+  3. Caches results in memory (county+state key) so subsequent lookups are instant
+- Parcel lookup priority: GIS Scout (county parcels) → BLM PLSS (section/quarter-section) → Census TIGERweb (tract)
