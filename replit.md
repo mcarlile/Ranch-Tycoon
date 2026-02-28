@@ -32,7 +32,7 @@ A collaborative web app where users build virtual ranches. Users can browse, cre
 
 ## Data Model
 
-- `ranches` - name, description, price, acres, lat/lng, boundaries (jsonb), waterRights, mlsLink, image, addedBy
+- `ranches` - name, description, price, acres, lat/lng, boundaries (jsonb), waterRights, mlsLink, image, addedBy, county, state
 - `placed_items` - ranchId, tileX, tileY, itemType (house/road)
 
 ## API Routes
@@ -60,7 +60,7 @@ A collaborative web app where users build virtual ranches. Users can browse, cre
 
 ## Gemini AI Integration (requires GEMINI_API_KEY)
 
-- **Listing Extractor** (`server/listingExtractor.ts`): Extracts property details from listing URLs using Gemini 2.5 Flash with google_search tool. Domain-allowlisted for security.
+- **Listing Extractor** (`server/listingExtractor.ts`): Extracts property details from listing URLs using Gemini 2.5 Flash with google_search tool + urlContext fallback for images. Domain-allowlisted for security. NOTE: `responseMimeType: "application/json"` CANNOT be used with `tools` — must parse JSON from text manually.
 - **GIS Scout** (`server/gisScout.ts`): Uses Gemini to discover county-specific ArcGIS REST endpoints for parcel data. Three-tier strategy:
   1. Gemini searches for county/state GIS portal and discovers the ArcGIS FeatureServer URL
   2. Validates the discovered endpoint responds correctly

@@ -81,6 +81,64 @@ function extractJsonFromText(text: string): any {
   throw new Error("No JSON found in response");
 }
 
+async function fetchImagesViaUrlContext(ai: GoogleGenAI, url: string, address: string): Promise<string[]> {
+  const urlsToTry = [url];
+
+  if (address) {
+    const encoded = encodeURIComponent(address);
+    const hostname = new URL(url).hostname.toLowerCase();
+    if (!hostname.includes('zillow')) {
+      urlsToTry.push(`https://www.zillow.com/homes/${encoded}_rb/`);
+    }
+    if (!hostname.includes('realtor')) {
+      urlsToTry.push(`https://www.realtor.com/realestateandhomes-search/${encoded.replace(/%20/g, '-')}`);
+    }
+  }
+
+  for (const tryUrl of urlsToTry) {
+    try {
+      console.log("[ListingExtractor] Trying urlContext for images:", tryUrl);
+      const response = await ai.models.generateContent({
+        model: "gemini-2.5-flash",
+        contents: `Extract property photo image URLs from this real estate listing page: ${tryUrl}
+
+Look for:
+- img tags with property photos
+- og:image meta tags
+- JSON-LD structured data with image fields
+- Photo gallery/carousel image sources
+
+Return ONLY a JSON array of up to 5 direct image URL strings. No maps or street view images.
+Example: ["https://photos.example.com/photo1.jpg"]
+If no property images found, return: []`,
+        config: {
+          tools: [{ urlContext: {} }],
+        },
+      });
+
+      const text = response.text || "";
+      const arrMatch = text.match(/\[[\s\S]*?\]/);
+      if (arrMatch) {
+        const parsed = JSON.parse(arrMatch[0]);
+        if (Array.isArray(parsed)) {
+          const images = parsed
+            .map((u: any) => String(u).trim())
+            .filter((u: string) => u.startsWith('http') && !u.includes('streetview') && !u.includes('maps.googleapis'))
+            .slice(0, 5);
+          if (images.length > 0) {
+            console.log("[ListingExtractor] Found", images.length, "images via urlContext");
+            return images;
+          }
+        }
+      }
+    } catch (err: any) {
+      console.log("[ListingExtractor] urlContext failed for", tryUrl, ":", err.message);
+    }
+  }
+
+  return [];
+}
+
 export async function extractListingData(url: string): Promise<ListingData> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error("GEMINI_API_KEY not configured");
@@ -97,9 +155,10 @@ CRITICAL REQUIREMENTS:
    - If price is not visible, search for the property address or APN on Zillow, Redfin, Realtor, or county assessor to find the asking price.
    - If price is listed as "Price on Request" or "Contact for Price", set askingPrice to 0.
    - The price must be a whole number in USD (no dollar signs, no commas).
-2. IMAGES: Extract up to 5 direct URLs for property photos from the listing.
-   - These must be actual image URLs (http/https links to .jpg, .jpeg, .png, or .webp files).
-   - Look in the listing's photo gallery or carousel source.
+2. IMAGES: Extract up to 5 direct URLs for property photos from the listing page.
+   - These must be actual image URLs (http/https links pointing to image files).
+   - Look in the listing page source, og:image meta tags, or photo gallery/carousel.
+   - Include the primary listing photo URL at minimum.
 3. LOCATION: Find precise GPS coordinates (latitude/longitude) for the property center.
    - Search for the property address or APN to verify coordinates.
    - These must NOT be 0.
@@ -112,8 +171,8 @@ You MUST respond with ONLY a JSON object (no markdown, no explanation, no extra 
   "apn": "string - assessor parcel number",
   "acres": number,
   "askingPrice": number,
-  "county": "string",
-  "state": "string - two letter code",
+  "county": "string - county name without 'County' suffix",
+  "state": "string - two letter state code",
   "lat": number,
   "lng": number,
   "description": "string - 1-2 sentence property description",
@@ -124,7 +183,7 @@ You MUST respond with ONLY a JSON object (no markdown, no explanation, no extra 
 }`;
 
   try {
-    const response = await ai.models.generateContent({
+    const searchResponse = await ai.models.generateContent({
       model: "gemini-2.5-flash",
       contents: prompt,
       config: {
@@ -132,7 +191,7 @@ You MUST respond with ONLY a JSON object (no markdown, no explanation, no extra 
       },
     });
 
-    const text = response.text || "";
+    const text = searchResponse.text || "";
     console.log("[ListingExtractor] Raw response length:", text.length);
 
     if (!text) {
@@ -141,24 +200,35 @@ You MUST respond with ONLY a JSON object (no markdown, no explanation, no extra 
 
     const parsed = extractJsonFromText(text);
 
-    const rawImages: string[] = Array.isArray(parsed.imageUrls) ? parsed.imageUrls : [];
-    const imageUrls = rawImages
+    const address = String(parsed.address || "");
+    const searchImages: string[] = Array.isArray(parsed.imageUrls) ? parsed.imageUrls : [];
+
+    let contextImages: string[] = [];
+    const validSearchImages = searchImages.filter(u => u.startsWith('http'));
+    if (validSearchImages.length === 0) {
+      contextImages = await fetchImagesViaUrlContext(ai, validatedUrl, address);
+    }
+
+    const allImages = [...contextImages, ...validSearchImages]
       .map((u: any) => String(u).trim())
-      .filter((u: string) => u.startsWith('http'))
-      .slice(0, 5);
+      .filter((u: string) => u.startsWith('http'));
+    let uniqueImages = [...new Set(allImages)].slice(0, 5);
+
+    const lat = Number(parsed.lat || parsed.latitude) || 0;
+    const lng = Number(parsed.lng || parsed.longitude) || 0;
 
     const result: ListingData = {
       apn: String(parsed.apn || ""),
       acres: Math.round(Number(parsed.acres)) || 0,
       askingPrice: Number(parsed.askingPrice) || 0,
-      county: String(parsed.county || ""),
+      county: String(parsed.county || "").replace(/\s*County\s*$/i, ""),
       state: String(parsed.state || ""),
       lat: Number(parsed.lat || parsed.latitude) || 0,
       lng: Number(parsed.lng || parsed.longitude) || 0,
       description: String(parsed.description || ""),
       name: String(parsed.name || "New Ranch"),
-      address: String(parsed.address || ""),
-      imageUrls,
+      address,
+      imageUrls: uniqueImages,
       listingStatus: String(parsed.listingStatus || "Unknown"),
     };
 
@@ -168,7 +238,10 @@ You MUST respond with ONLY a JSON object (no markdown, no explanation, no extra 
       acres: result.acres,
       lat: result.lat,
       lng: result.lng,
+      county: result.county,
+      state: result.state,
       images: result.imageUrls.length,
+      imageUrls: result.imageUrls,
     }));
 
     return validateExtractedData(result);

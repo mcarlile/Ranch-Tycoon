@@ -43,7 +43,7 @@ export default function Home() {
   const [, setLocation] = useLocation();
   const [openDialog, setOpenDialog] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<Ranch | null>(null);
-  const [newRanch, setNewRanch] = useState({ name: '', description: '', link: '', addedBy: '', price: 0, priceStr: '', acres: 0, lat: 0, lng: 0, address: '', imageUrl: '' });
+  const [newRanch, setNewRanch] = useState({ name: '', description: '', link: '', addedBy: '', price: 0, priceStr: '', acres: 0, lat: 0, lng: 0, address: '', imageUrl: '', county: '', state: '' });
   const [extracting, setExtracting] = useState(false);
   const [extractError, setExtractError] = useState('');
   const [extractSuccess, setExtractSuccess] = useState(false);
@@ -117,6 +117,8 @@ export default function Home() {
         lng: data.lng || prev.lng,
         address: data.address || prev.address,
         imageUrl: (data.imageUrls && data.imageUrls.length > 0) ? data.imageUrls[0] : prev.imageUrl,
+        county: data.county || prev.county,
+        state: data.state || prev.state,
       }));
       setExtractSuccess(true);
       if (!data.lat && !data.lng) {
@@ -144,7 +146,9 @@ export default function Home() {
       waterRights: 'Unknown',
       mlsLink: newRanch.link || '',
       image: newRanch.imageUrl || 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=800&auto=format&fit=crop',
-      addedBy: newRanch.addedBy || 'Anonymous'
+      addedBy: newRanch.addedBy || 'Anonymous',
+      county: newRanch.county || '',
+      state: newRanch.state || '',
     });
   };
 
@@ -293,6 +297,11 @@ export default function Home() {
                   <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontSize: '0.7rem', mt: 0.5, lineHeight: 1.2 }}>
                     {ranch.priceStr} • {ranch.acres} AC
                   </Typography>
+                  {(ranch.county || ranch.state) && (
+                    <Typography variant="caption" sx={{ display: 'block', fontSize: '0.65rem', color: '#666', lineHeight: 1.2 }}>
+                      {[ranch.county, ranch.state].filter(Boolean).join(', ')}
+                    </Typography>
+                  )}
                   <Typography variant="caption" sx={{ fontSize: '0.65rem', color: '#2d5f2e', fontWeight: 'bold' }}>
                     By {ranch.addedBy}
                   </Typography>

@@ -17,6 +17,8 @@ export const ranches = pgTable("ranches", {
   mlsLink: text("mls_link").notNull(),
   image: text("image").notNull().default("https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=800&auto=format&fit=crop"),
   addedBy: text("added_by").notNull().default("Anonymous"),
+  county: text("county").notNull().default(""),
+  state: text("state").notNull().default(""),
 });
 
 export const placedItems = pgTable("placed_items", {
