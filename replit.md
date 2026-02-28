@@ -51,6 +51,7 @@ A collaborative web app where users build virtual ranches. Users can browse, cre
 - `GET /api/water/precipitation?lat=&lng=&years=` - Open-Meteo historical precipitation
 - `GET /api/elevation?lat=&lng=` - elevation lookup (Open-Meteo → OpenTopoData → Gemini fallback)
 - `POST /api/elevation/stats` - stochastic polygon elevation sampling via USGS EPQS (body: `{boundaries: number[][]}`, returns high/low/relief/mean)
+- `GET /api/tax/history?apn=&county=&state=` - historic tax records via Gemini grounded search (APN required)
 
 ## External Data Sources (all free, no API keys)
 
@@ -61,6 +62,7 @@ A collaborative web app where users build virtual ranches. Users can browse, cre
 5. **USGS NWIS** - groundwater well monitoring (waterservices.usgs.gov)
 6. **OpenTopoData** - USGS NED 10m elevation fallback (api.opentopodata.org)
 7. **USGS EPQS** - National Map elevation point query for polygon sampling (epqs.nationalmap.gov)
+8. **Overpass API** - OSM nearby place search for nearest town with 2k+ population (overpass-api.de)
 
 ## Gemini AI Integration (requires GEMINI_API_KEY)
 
@@ -70,3 +72,4 @@ A collaborative web app where users build virtual ranches. Users can browse, cre
   2. Validates the discovered endpoint responds correctly
   3. Caches results in memory (county+state key) so subsequent lookups are instant
 - Parcel lookup priority: GIS Scout (county parcels) → BLM PLSS (section/quarter-section) → Census TIGERweb (tract)
+- **Tax Lookup** (`server/taxLookup.ts`): Uses Gemini with googleSearch to find county tax collector records by APN. Returns year, assessed value, tax amount, and payment status. JSON parsed from text (same constraint as listing extractor).

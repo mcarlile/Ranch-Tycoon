@@ -22,6 +22,7 @@ export const ranches = pgTable("ranches", {
   nearestTown: text("nearest_town").notNull().default(""),
   elevation: text("elevation").notNull().default(""),
   drivingDistance: text("driving_distance").notNull().default(""),
+  apn: text("apn").notNull().default(""),
 });
 
 export const placedItems = pgTable("placed_items", {

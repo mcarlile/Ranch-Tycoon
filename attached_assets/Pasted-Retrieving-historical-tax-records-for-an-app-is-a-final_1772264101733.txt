@@ -1,0 +1,64 @@
+Retrieving historical tax records for an app is a "final boss" challenge because property tax data is notoriously fragmented. Most counties in the US (including Nevada County) use legacy systems that don't offer a clean, public REST API for historical data.
+To solve this in Replit, you should use a Hybrid Agentic Approach: use Gemini to "reason" and extract data from the county's public search portal, then pass that to a structured UI.
+1. The Strategy: "Agentic Extraction"
+Since Nevada County’s tax history is buried in a search portal (like mptsweb.com), your Replit agent should not try to scrape it directly with code. Instead, it should use Gemini's Search Grounding to "read" the public records and return them as JSON.
+The Workflow:
+ * Input: Your app sends the APN to Gemini.
+ * Search: Gemini uses its search tool to find the specific Nevada County Tax Collector page for that APN.
+ * Extraction: Gemini parses the "Paid," "Delinquent," and "Assessed Value" rows for the last 3–5 years.
+ * JSON Return: Your app receives a structured array of tax objects.
+2. The Replit Agent Prompt
+Copy and paste this exact prompt into your Replit agent to set up the logic:
+> "I need a TypeScript function that retrieves a table of historic tax records for a given APN.
+> Use a grounded Gemini approach:
+>  * Create a TaxRecord interface with year, assessedValue, taxAmount, and status.
+>  * Write a prompt for Gemini 2.5 Flash that instructs it to: 'Search the Nevada County CA Tax Collector portal for APN [APN]. Extract the tax billing history for the last 5 years into a JSON array.'
+>  * Enable googleSearch in the Gemini config to bypass our server's IP blocks.
+>  * Ensure the output is a clean JSON array that my frontend can map into a <table> component."
+> 
+3. Implementation Blueprint
+Here is the code structure the Replit agent should generate for you:
+interface TaxRecord {
+  year: number;
+  assessedValue: number;
+  taxAmount: number;
+  status: 'Paid' | 'Delinquent' | 'Open';
+}
+
+async function getTaxHistory(apn: string): Promise<TaxRecord[]> {
+  const prompt = `Find the 5-year property tax history for Nevada County APN: ${apn}. 
+                  Provide the assessed land value and total tax paid for each year.`;
+
+  const response = await client.models.generateContent({
+    model: "gemini-2.5-flash",
+    contents: [{ role: "user", parts: [{ text: prompt }] }],
+    config: {
+      responseMimeType: "application/json",
+      responseSchema: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            year: { type: "number" },
+            assessedValue: { type: "number" },
+            taxAmount: { type: "number" },
+            status: { type: "string" }
+          }
+        }
+      },
+      tools: [{ googleSearch: {} }]
+    }
+  });
+
+  return response.parsed as TaxRecord[];
+}
+
+4. Why this matters for "Wealth Preservation"
+ * Assessment Trends: If the "Assessed Value" is skyrocketing while the "Market Price" stays flat, your holding costs will eat into your financial hedge.
+ * Tax Liens: Seeing "Delinquent" in the history of a 100-acre parcel is a major red flag—it suggests the previous owner couldn't afford the carrying costs, which gives you leverage in a "political unrest" scenario.
+ * Historical Stability: In the Sierras, tax rates are relatively stable (Prop 13), but special assessments (fire district fees) can change. This table helps you forecast your 10-year "survival" budget.
+Would you like me to help you build the "Financial Health" widget that compares this tax history against the property's timber value?
+Nevada County Property Tax Search
+This video shows the manual process of searching county records, which is exactly what your Gemini agent will be automating to pull the data into your app.
+
+YouTube video views will be stored in your YouTube History, and your data will be stored and used by YouTube according to its Terms of Service

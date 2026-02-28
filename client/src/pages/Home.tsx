@@ -42,7 +42,7 @@ export default function Home() {
   const [, setLocation] = useLocation();
   const [openDialog, setOpenDialog] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<Ranch | null>(null);
-  const [newRanch, setNewRanch] = useState({ name: '', description: '', link: '', addedBy: '', price: 0, priceStr: '', acres: 0, lat: 0, lng: 0, address: '', county: '', state: '', nearestTown: '', elevation: '', drivingDistance: '' });
+  const [newRanch, setNewRanch] = useState({ name: '', description: '', link: '', addedBy: '', price: 0, priceStr: '', acres: 0, lat: 0, lng: 0, address: '', county: '', state: '', nearestTown: '', elevation: '', drivingDistance: '', apn: '' });
   const [extracting, setExtracting] = useState(false);
   const [extractError, setExtractError] = useState('');
   const [extractSuccess, setExtractSuccess] = useState(false);
@@ -60,7 +60,7 @@ export default function Home() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['ranches'] });
       setOpenDialog(false);
-      setNewRanch({ name: '', description: '', link: '', addedBy: '', price: 0, priceStr: '', acres: 0, lat: 0, lng: 0, address: '', county: '', state: '', nearestTown: '', elevation: '', drivingDistance: '' });
+      setNewRanch({ name: '', description: '', link: '', addedBy: '', price: 0, priceStr: '', acres: 0, lat: 0, lng: 0, address: '', county: '', state: '', nearestTown: '', elevation: '', drivingDistance: '', apn: '' });
       setExtractError('');
       setExtractSuccess(false);
     }
@@ -120,6 +120,7 @@ export default function Home() {
         nearestTown: data.nearestTown || prev.nearestTown,
         elevation: data.elevation || prev.elevation,
         drivingDistance: data.drivingDistance || prev.drivingDistance,
+        apn: data.apn || prev.apn,
       }));
       setExtractSuccess(true);
       if (!data.lat && !data.lng) {
@@ -153,6 +154,7 @@ export default function Home() {
       nearestTown: newRanch.nearestTown || '',
       elevation: newRanch.elevation || '',
       drivingDistance: newRanch.drivingDistance || '',
+      apn: newRanch.apn || '',
     });
   };
 

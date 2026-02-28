@@ -18,7 +18,7 @@ import {
   Skeleton
 } from '@mui/material';
 import { OpenInNew as OpenInNewIcon, WaterDrop as WaterDropIcon, Terrain as TerrainIcon, SportsEsports as GamepadIcon } from '@mui/icons-material';
-import { fetchRanch, fetchPlacedItems, lookupParcel, reverseGeocode, fetchGroundwater, fetchPrecipitation, fetchElevation, fetchElevationStats } from '@/lib/api';
+import { fetchRanch, fetchPlacedItems, lookupParcel, reverseGeocode, fetchGroundwater, fetchPrecipitation, fetchElevation, fetchElevationStats, fetchTaxHistory } from '@/lib/api';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer } from 'recharts';
 import { MapContainer, TileLayer, Marker, Polygon } from 'react-leaflet';
 import L from 'leaflet';
@@ -238,6 +238,18 @@ export default function RanchDetail() {
     queryKey: ['elevationStats', ranch?.id, resolvedBoundaries.length],
     queryFn: () => fetchElevationStats(resolvedBoundaries),
     enabled: !!ranch && resolvedBoundaries.length >= 3 && !parcelLoading,
+    staleTime: Infinity,
+    retry: 1,
+  });
+
+  const taxCounty = geoData?.county || ranch?.county || "";
+  const taxState = geoData?.state || ranch?.state || "";
+  const taxApn = ranch?.apn || parcelData?.parcelId || "";
+
+  const { data: taxData, isLoading: taxLoading } = useQuery({
+    queryKey: ['taxHistory', taxApn, taxCounty],
+    queryFn: () => fetchTaxHistory(taxApn, taxCounty, taxState),
+    enabled: !!ranch && !!taxApn && taxApn.length > 0,
     staleTime: Infinity,
     retry: 1,
   });
@@ -707,6 +719,69 @@ export default function RanchDetail() {
           </Paper>
         </CardContent>
       </Card>
+
+      {taxApn && (
+        <Card sx={{ mb: 3 }}>
+          <CardContent>
+            <Typography variant="h5" gutterBottom color="secondary">
+              Tax History
+            </Typography>
+            <Typography variant="caption" display="block" color="text.secondary" mb={1}>
+              APN: {taxApn} · Source: Gemini Grounded Search
+            </Typography>
+            <Divider sx={{ my: 1 }} />
+
+            {taxLoading ? (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 3, justifyContent: 'center' }}>
+                <CircularProgress size={16} />
+                <Typography variant="body2" fontFamily='"VT323", monospace'>Searching county tax records...</Typography>
+              </Box>
+            ) : taxData && taxData.length > 0 ? (
+              <Box sx={{ overflowX: 'auto', border: '1px solid #808080', backgroundColor: '#c3c7cb' }}>
+                <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem', fontFamily: '"VT323", monospace' }}>
+                  <thead>
+                    <tr>
+                      <Box component="th" sx={{ p: 1, borderBottom: '2px solid #808080', textAlign: 'left' }}>Year</Box>
+                      <Box component="th" sx={{ p: 1, borderBottom: '2px solid #808080', textAlign: 'right' }}>Assessed Value</Box>
+                      <Box component="th" sx={{ p: 1, borderBottom: '2px solid #808080', textAlign: 'right' }}>Tax Amount</Box>
+                      <Box component="th" sx={{ p: 1, borderBottom: '2px solid #808080', textAlign: 'center' }}>Status</Box>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {taxData.map((record, idx) => (
+                      <tr key={idx}>
+                        <Box component="td" sx={{ p: 1, borderBottom: '1px solid #ccc' }} data-testid={`text-tax-year-${idx}`}>
+                          {record.year}
+                        </Box>
+                        <Box component="td" sx={{ p: 1, borderBottom: '1px solid #ccc', textAlign: 'right' }} data-testid={`text-tax-assessed-${idx}`}>
+                          ${record.assessedValue.toLocaleString()}
+                        </Box>
+                        <Box component="td" sx={{ p: 1, borderBottom: '1px solid #ccc', textAlign: 'right' }} data-testid={`text-tax-amount-${idx}`}>
+                          ${record.taxAmount.toLocaleString()}
+                        </Box>
+                        <Box component="td" sx={{ p: 1, borderBottom: '1px solid #ccc', textAlign: 'center' }}>
+                          <Chip
+                            label={record.status}
+                            size="small"
+                            color={record.status === 'Paid' ? 'success' : record.status === 'Delinquent' ? 'error' : 'default'}
+                            variant="outlined"
+                            data-testid={`chip-tax-status-${idx}`}
+                            sx={{ fontFamily: '"VT323", monospace', fontSize: '0.8rem', height: 22 }}
+                          />
+                        </Box>
+                      </tr>
+                    ))}
+                  </tbody>
+                </Box>
+              </Box>
+            ) : (
+              <Typography variant="body2" color="text.secondary" fontFamily='"VT323", monospace' sx={{ py: 2 }}>
+                No tax records found for this parcel.
+              </Typography>
+            )}
+          </CardContent>
+        </Card>
+      )}
     </>
   );
 

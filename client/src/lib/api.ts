@@ -37,6 +37,7 @@ export async function createRanch(data: {
   nearestTown?: string;
   elevation?: string;
   drivingDistance?: string;
+  apn?: string;
 }): Promise<Ranch> {
   const ranch = await fetchJson<Ranch>("/api/ranches", {
     method: "POST",
@@ -153,6 +154,15 @@ export async function fetchElevationStats(boundaries: number[][]): Promise<{
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ boundaries }),
   });
+}
+
+export async function fetchTaxHistory(apn: string, county: string, state: string): Promise<{
+  year: number;
+  assessedValue: number;
+  taxAmount: number;
+  status: string;
+}[]> {
+  return fetchJson(`/api/tax/history?apn=${encodeURIComponent(apn)}&county=${encodeURIComponent(county)}&state=${encodeURIComponent(state)}`);
 }
 
 export async function fetchPrecipitation(lat: number, lng: number, years: number = 30): Promise<{

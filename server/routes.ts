@@ -7,6 +7,7 @@ import { reverseGeocode } from "./geoLookup";
 import { fetchGroundwaterData, fetchHistoricPrecipitation } from "./waterData";
 import { extractListingData, validateListingUrl } from "./listingExtractor";
 import { lookupElevation, getElevationStats } from "./elevationLookup";
+import { getTaxHistory } from "./taxLookup";
 import { z } from "zod";
 
 export async function registerRoutes(
@@ -122,6 +123,21 @@ export async function registerRoutes(
       return res.json(stats);
     } catch (err: any) {
       return res.status(500).json({ message: err.message || "Elevation stats lookup failed" });
+    }
+  });
+
+  app.get("/api/tax/history", async (req, res) => {
+    const apn = req.query.apn as string;
+    const county = req.query.county as string || "";
+    const state = req.query.state as string || "";
+    if (!apn) {
+      return res.status(400).json({ message: "apn query parameter required" });
+    }
+    try {
+      const records = await getTaxHistory(apn, county, state);
+      return res.json(records);
+    } catch (err: any) {
+      return res.status(500).json({ message: err.message || "Tax lookup failed" });
     }
   });
 
