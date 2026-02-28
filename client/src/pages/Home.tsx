@@ -43,7 +43,7 @@ export default function Home() {
   const [, setLocation] = useLocation();
   const [openDialog, setOpenDialog] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<Ranch | null>(null);
-  const [newRanch, setNewRanch] = useState({ name: '', description: '', link: '', addedBy: '', price: 0, priceStr: '', acres: 0, lat: 0, lng: 0 });
+  const [newRanch, setNewRanch] = useState({ name: '', description: '', link: '', addedBy: '', price: 0, priceStr: '', acres: 0, lat: 0, lng: 0, address: '' });
   const [extracting, setExtracting] = useState(false);
   const [extractError, setExtractError] = useState('');
   const [extractSuccess, setExtractSuccess] = useState(false);
@@ -61,7 +61,7 @@ export default function Home() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['ranches'] });
       setOpenDialog(false);
-      setNewRanch({ name: '', description: '', link: '', addedBy: '', price: 0, priceStr: '', acres: 0, lat: 0, lng: 0 });
+      setNewRanch({ name: '', description: '', link: '', addedBy: '', price: 0, priceStr: '', acres: 0, lat: 0, lng: 0, address: '' });
       setExtractError('');
       setExtractSuccess(false);
     }
@@ -115,6 +115,7 @@ export default function Home() {
         acres: data.acres || prev.acres,
         lat: data.lat || prev.lat,
         lng: data.lng || prev.lng,
+        address: data.address || prev.address,
       }));
       setExtractSuccess(true);
       if (!data.lat && !data.lng) {
@@ -429,6 +430,30 @@ export default function Home() {
             data-testid="input-description"
             sx={{ mb: 2 }}
           />
+          <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', mb: 2 }}>
+            <TextField
+              margin="dense"
+              label="Address (Google Maps)"
+              fullWidth
+              variant="outlined"
+              value={newRanch.address}
+              onChange={(e) => setNewRanch({ ...newRanch, address: e.target.value })}
+              data-testid="input-address"
+            />
+            {newRanch.address && (
+              <Button
+                data-testid="button-open-maps"
+                variant="outlined"
+                size="small"
+                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(newRanch.address)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                sx={{ mt: 1.5, minWidth: 90, fontFamily: '"VT323", monospace', fontSize: '0.9rem', textTransform: 'none' }}
+              >
+                Open Map
+              </Button>
+            )}
+          </Box>
           <Box sx={{ display: 'flex', gap: 2, mb: 2 }}>
             <TextField
               margin="dense"

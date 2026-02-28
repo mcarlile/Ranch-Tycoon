@@ -8,6 +8,7 @@ interface ListingData {
   lng: number;
   description: string;
   name: string;
+  address: string;
 }
 
 const ALLOWED_DOMAINS = [
@@ -80,7 +81,8 @@ Return your answer as a single JSON object with exactly these fields (no markdow
 - lat: latitude of the property center (number, be as precise as possible)
 - lng: longitude of the property center (number, be as precise as possible)
 - description: a brief 1-2 sentence description of the property (string)
-- name: a short descriptive name for the property, like "Sierra Pines Retreat" (string)`;
+- name: a short descriptive name for the property, like "Sierra Pines Retreat" (string)
+- address: the full street/location address as it would appear on Google Maps (string, e.g. "1234 County Road 42, Soda Springs, CA 95728"). If no street address, use the nearest landmark or road with city/state/zip.`;
 
   const response = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
@@ -126,6 +128,7 @@ Return your answer as a single JSON object with exactly these fields (no markdow
       lng: Number(parsed.lng) || 0,
       description: String(parsed.description || ""),
       name: String(parsed.name || "New Ranch"),
+      address: String(parsed.address || ""),
     };
 
     return validateExtractedData(result);

@@ -52,6 +52,7 @@ export async function extractListing(url: string): Promise<{
   lng: number;
   description: string;
   name: string;
+  address: string;
 }> {
   return fetchJson("/api/listings/extract", {
     method: "POST",
