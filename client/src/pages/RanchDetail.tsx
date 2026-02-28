@@ -13,6 +13,7 @@ import { MOCK_RANCHES } from '@/lib/mockData';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, BarChart, Bar } from 'recharts';
 import { MapContainer, TileLayer, Marker, Polygon } from 'react-leaflet';
 import L from 'leaflet';
+import { useMemo, useState, useEffect } from 'react';
 
 // Fix Leaflet icon issue
 delete (L.Icon.Default.prototype as any)._getIconUrl;
@@ -42,10 +43,23 @@ function pointInPolygon(point: number[], vs: number[][]) {
     return inside;
 }
 
+// Simple seeded random number generator
+function mulberry32(a: number) {
+    return function() {
+      var t = a += 0x6D2B79F5;
+      t = Math.imul(t ^ t >>> 15, t | 1);
+      t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    }
+}
+
 function IsometricMap({ ranch }: { ranch: any }) {
-  const tileSize = 20; // smaller px for higher resolution
-  const GRID_SIZE = 45; // larger grid
+  const tileSize = 8; // Even smaller for higher resolution
+  const GRID_SIZE = 80; // Doubled the grid size
+  const maxElevation = 15; // Max height for hills
   
+  const [rotation, setRotation] = useState(-45);
+
   const boundaries = ranch.boundaries || [];
   
   let minLat = Infinity, maxLat = -Infinity;
@@ -59,47 +73,67 @@ function IsometricMap({ ranch }: { ranch: any }) {
       if (p[1] > maxLng) maxLng = p[1];
     });
   } else {
-    // fallback if no boundaries
     minLat = ranch.lat - 0.01; maxLat = ranch.lat + 0.01;
     minLng = ranch.lng - 0.01; maxLng = ranch.lng + 0.01;
   }
 
-  // Generate grid based on boundaries
-  const grid = [];
-  for (let y = 0; y < GRID_SIZE; y++) {
-    const row = [];
-    for (let x = 0; x < GRID_SIZE; x++) {
-      // Map grid back to lat/lng
-      const lat = minLat + (y / (GRID_SIZE - 1)) * (maxLat - minLat);
-      const lng = minLng + (x / (GRID_SIZE - 1)) * (maxLng - minLng);
-      
-      let inside = true;
-      if (boundaries.length > 0) {
-        inside = pointInPolygon([lat, lng], boundaries);
-      }
+  // Generate grid terrain
+  const grid = useMemo(() => {
+    // Generate a deterministic seed based on coords so hills are stable per property
+    const seedNum = Math.floor((ranch.lat + ranch.lng) * 100000);
+    const rng = mulberry32(seedNum);
 
-      if (!inside) {
-        row.push(null); // outside property
-        continue;
-      }
+    const result = [];
+    for (let y = 0; y < GRID_SIZE; y++) {
+      const row = [];
+      for (let x = 0; x < GRID_SIZE; x++) {
+        const lat = minLat + (y / (GRID_SIZE - 1)) * (maxLat - minLat);
+        const lng = minLng + (x / (GRID_SIZE - 1)) * (maxLng - minLng);
+        
+        let inside = true;
+        if (boundaries.length > 0) {
+          inside = pointInPolygon([lat, lng], boundaries);
+        }
 
-      // Inside property terrain generation
-      let type = 0; // grass
-      
-      // procedural water/road using coordinate math
-      const noise = Math.sin(x * 0.2) + Math.cos(y * 0.2);
-      if (noise > 1.2 && noise < 1.6) type = 1; // waterway
-      
-      const noiseRoad = Math.sin(x * 0.5 + y * 0.5);
-      if (noiseRoad > 1.3 && type === 0) type = 3; // dirt road
-      
-      // Random trees
-      if (type === 0 && Math.random() > 0.85) type = 2;
-      
-      row.push(type);
+        if (!inside) {
+          row.push(null); 
+          continue;
+        }
+
+        // Extrapolate faux GIS elevation data using sine waves and the random seed
+        // We simulate hills/valleys here
+        let elevation = Math.sin(x * 0.1) * Math.cos(y * 0.15) * 5 + 
+                        Math.sin(x * 0.05 + y * 0.05) * 8 +
+                        (rng() * 2 - 1); // little bit of roughness
+        
+        // Normalize elevation to roughly 0 - maxElevation
+        elevation = Math.max(0, elevation + 8);
+        
+        let type = 0; // grass
+        
+        // Procedural terrain features based on elevation
+        if (elevation < 1.5) {
+            type = 1; // water in lowest valleys
+            elevation = 1; // flat water
+        } else {
+            // Dirt roads cutting across
+            const noiseRoad = Math.sin(x * 0.1 + y * 0.1);
+            if (noiseRoad > 0.9 && noiseRoad < 0.95 && type === 0) type = 3; 
+            
+            // Trees grow better mid-elevation
+            if (type === 0 && elevation > 3 && elevation < 10 && rng() > 0.9) type = 2;
+        }
+        
+        row.push({
+            type,
+            elevation: Math.floor(elevation),
+            baseColor: elevation > 12 ? '#5d8a5e' : (elevation > 8 ? '#497f4a' : '#3d7f3e') // Lighter grass higher up
+        });
+      }
+      result.push(row);
     }
-    grid.push(row);
-  }
+    return result;
+  }, [ranch.id, minLat, maxLat, minLng, maxLng]);
 
   return (
     <Box sx={{ 
@@ -112,19 +146,29 @@ function IsometricMap({ ranch }: { ranch: any }) {
       justifyContent: 'center',
       position: 'relative',
       backgroundImage: 'radial-gradient(#112211 1px, transparent 1px)',
-      backgroundSize: '20px 20px'
+      backgroundSize: '20px 20px',
+      cursor: 'grab',
+      '&:active': { cursor: 'grabbing' }
     }}>
+      
+      {/* View controls */}
+      <Box sx={{ position: 'absolute', top: 10, right: 10, zIndex: 10, display: 'flex', gap: 1 }}>
+        <Button variant="contained" size="small" sx={{ minWidth: 0, p: 1 }} onClick={() => setRotation(r => r - 45)}>↺</Button>
+        <Button variant="contained" size="small" sx={{ minWidth: 0, p: 1 }} onClick={() => setRotation(r => r + 45)}>↻</Button>
+      </Box>
+
       {/* 3D Transform Container */}
       <Box sx={{
-        transform: 'rotateX(60deg) rotateZ(-45deg)',
+        transform: `rotateX(60deg) rotateZ(${rotation}deg)`,
         transformStyle: 'preserve-3d',
         width: tileSize * GRID_SIZE,
         height: tileSize * GRID_SIZE,
         position: 'relative',
+        transition: 'transform 0.5s ease'
       }}>
         {grid.map((row, y) => (
-          row.map((type, x) => {
-            if (type === null) return null; // don't render outside boundaries
+          row.map((cell, x) => {
+            if (cell === null) return null;
 
             return (
               <Box
@@ -136,34 +180,58 @@ function IsometricMap({ ranch }: { ranch: any }) {
                   left: x * tileSize,
                   top: y * tileSize,
                   backgroundColor: 
-                    type === 1 ? '#4a90e2' : // water
-                    type === 3 ? '#8b7355' : // dirt road
-                    '#3d7f3e', // grass
-                  border: '1px solid rgba(0,0,0,0.1)',
-                  boxSizing: 'border-box',
+                    cell.type === 1 ? '#4a90e2' : // water
+                    cell.type === 3 ? '#8b7355' : // dirt road
+                    cell.baseColor, // grass variant
+                  
+                  // The magic - translating Z to create hills!
+                  transform: `translateZ(${cell.elevation * 2}px)`,
                   transformStyle: 'preserve-3d',
-                  cursor: 'pointer',
-                  '&:hover': {
-                    opacity: 0.8,
-                    border: '1px solid #fff',
-                    transform: 'translateZ(2px)'
+                  
+                  // Only draw borders if it's a sheer cliff to save performance, 
+                  // or just rely on a subtle inner shadow for definition
+                  boxShadow: 'inset 0 0 2px rgba(0,0,0,0.3)',
+                  
+                  // Dirt walls for the sides of the hills
+                  '&::before': {
+                     content: '""',
+                     position: 'absolute',
+                     width: '100%',
+                     height: `${cell.elevation * 2 + 10}px`, // +10 to drop down below ground floor
+                     background: '#5a3d24',
+                     bottom: 0,
+                     left: 0,
+                     transformOrigin: 'bottom',
+                     transform: 'rotateX(-90deg)',
+                     display: cell.type === 1 ? 'none' : 'block' // No dirt walls on water
                   },
-                  transition: 'transform 0.1s'
+                  '&::after': {
+                     content: '""',
+                     position: 'absolute',
+                     width: `${cell.elevation * 2 + 10}px`,
+                     height: '100%',
+                     background: '#4a3018',
+                     top: 0,
+                     right: 0,
+                     transformOrigin: 'right',
+                     transform: 'rotateY(90deg)',
+                     display: cell.type === 1 ? 'none' : 'block'
+                  }
                 }}
-                title={`Tile (${x},${y})`}
               >
                 {/* Tree object sticking up */}
-                {type === 2 && (
+                {cell.type === 2 && (
                   <Box sx={{
                     position: 'absolute',
-                    width: tileSize * 0.6,
-                    height: tileSize * 1.5,
+                    width: tileSize * 0.8,
+                    height: tileSize * 2.5,
                     backgroundColor: '#1a4314',
                     bottom: '50%',
-                    left: '20%',
-                    transform: 'rotateX(-90deg) rotateY(-45deg)',
+                    left: '10%',
+                    transform: `rotateX(-90deg) rotateY(${-rotation}deg)`, // Billboard counter-rotation
                     transformOrigin: 'bottom center',
-                    boxShadow: 'inset -3px 0 6px rgba(0,0,0,0.5)'
+                    boxShadow: 'inset -2px 0 4px rgba(0,0,0,0.5)',
+                    transition: 'transform 0.5s ease'
                   }} />
                 )}
               </Box>
@@ -204,7 +272,7 @@ export default function RanchDetail() {
       <Grid container spacing={3}>
         {/* Isometric View - Main Focus */}
         <Grid item xs={12} md={8}>
-          <Paper sx={{ height: '600px', p: 0.5, mb: 3 }}>
+          <Paper sx={{ height: '600px', p: 0.5, mb: 3, display: 'flex', flexDirection: 'column' }}>
             <Box sx={{ 
               backgroundColor: '#404040', 
               color: '#fff', 
@@ -215,9 +283,9 @@ export default function RanchDetail() {
               borderBottom: '2px solid #808080'
             }}>
               <span>VIRTUAL ISOMETRIC PROPERTY VIEW</span>
-              <span>PARCEL SHAPE ANALYZED</span>
+              <span>TOPOGRAPHIC DATA LOADED</span>
             </Box>
-            <Box sx={{ height: 'calc(100% - 36px)', width: '100%' }}>
+            <Box sx={{ flexGrow: 1, width: '100%', position: 'relative' }}>
               <IsometricMap ranch={ranch} />
             </Box>
           </Paper>
