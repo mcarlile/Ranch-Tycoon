@@ -19,6 +19,9 @@ export const ranches = pgTable("ranches", {
   addedBy: text("added_by").notNull().default("Anonymous"),
   county: text("county").notNull().default(""),
   state: text("state").notNull().default(""),
+  nearestTown: text("nearest_town").notNull().default(""),
+  elevation: text("elevation").notNull().default(""),
+  drivingDistance: text("driving_distance").notNull().default(""),
 });
 
 export const placedItems = pgTable("placed_items", {

@@ -32,6 +32,11 @@ export async function createRanch(data: {
   mlsLink: string;
   image: string;
   addedBy: string;
+  county?: string;
+  state?: string;
+  nearestTown?: string;
+  elevation?: string;
+  drivingDistance?: string;
 }): Promise<Ranch> {
   const ranch = await fetchJson<Ranch>("/api/ranches", {
     method: "POST",
@@ -53,7 +58,9 @@ export async function extractListing(url: string): Promise<{
   description: string;
   name: string;
   address: string;
-  imageUrls: string[];
+  nearestTown: string;
+  elevation: string;
+  drivingDistance: string;
   listingStatus: string;
 }> {
   return fetchJson("/api/listings/extract", {

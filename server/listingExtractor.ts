@@ -11,7 +11,9 @@ interface ListingData {
   description: string;
   name: string;
   address: string;
-  imageUrls: string[];
+  nearestTown: string;
+  elevation: string;
+  drivingDistance: string;
   listingStatus: string;
 }
 
@@ -81,64 +83,6 @@ function extractJsonFromText(text: string): any {
   throw new Error("No JSON found in response");
 }
 
-async function fetchImagesViaUrlContext(ai: GoogleGenAI, url: string, address: string): Promise<string[]> {
-  const urlsToTry = [url];
-
-  if (address) {
-    const encoded = encodeURIComponent(address);
-    const hostname = new URL(url).hostname.toLowerCase();
-    if (!hostname.includes('zillow')) {
-      urlsToTry.push(`https://www.zillow.com/homes/${encoded}_rb/`);
-    }
-    if (!hostname.includes('realtor')) {
-      urlsToTry.push(`https://www.realtor.com/realestateandhomes-search/${encoded.replace(/%20/g, '-')}`);
-    }
-  }
-
-  for (const tryUrl of urlsToTry) {
-    try {
-      console.log("[ListingExtractor] Trying urlContext for images:", tryUrl);
-      const response = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
-        contents: `Extract property photo image URLs from this real estate listing page: ${tryUrl}
-
-Look for:
-- img tags with property photos
-- og:image meta tags
-- JSON-LD structured data with image fields
-- Photo gallery/carousel image sources
-
-Return ONLY a JSON array of up to 5 direct image URL strings. No maps or street view images.
-Example: ["https://photos.example.com/photo1.jpg"]
-If no property images found, return: []`,
-        config: {
-          tools: [{ urlContext: {} }],
-        },
-      });
-
-      const text = response.text || "";
-      const arrMatch = text.match(/\[[\s\S]*?\]/);
-      if (arrMatch) {
-        const parsed = JSON.parse(arrMatch[0]);
-        if (Array.isArray(parsed)) {
-          const images = parsed
-            .map((u: any) => String(u).trim())
-            .filter((u: string) => u.startsWith('http') && !u.includes('streetview') && !u.includes('maps.googleapis'))
-            .slice(0, 5);
-          if (images.length > 0) {
-            console.log("[ListingExtractor] Found", images.length, "images via urlContext");
-            return images;
-          }
-        }
-      }
-    } catch (err: any) {
-      console.log("[ListingExtractor] urlContext failed for", tryUrl, ":", err.message);
-    }
-  }
-
-  return [];
-}
-
 export async function extractListingData(url: string): Promise<ListingData> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error("GEMINI_API_KEY not configured");
@@ -147,23 +91,25 @@ export async function extractListingData(url: string): Promise<ListingData> {
 
   const ai = new GoogleGenAI({ apiKey });
 
-  const prompt = `Perform a deep search of this land/property listing: ${validatedUrl}
+  const prompt = `Analyze this land/property listing: ${validatedUrl}
 
 CRITICAL REQUIREMENTS:
+
 1. PRICE: Locate the 'Asking Price' or 'List Price'. This is the MOST IMPORTANT field.
    - Search the listing URL directly first.
    - If price is not visible, search for the property address or APN on Zillow, Redfin, Realtor, or county assessor to find the asking price.
    - If price is listed as "Price on Request" or "Contact for Price", set askingPrice to 0.
    - The price must be a whole number in USD (no dollar signs, no commas).
-2. IMAGES: Extract up to 5 direct URLs for property photos from the listing page.
-   - These must be actual image URLs (http/https links pointing to image files).
-   - Look in the listing page source, og:image meta tags, or photo gallery/carousel.
-   - Include the primary listing photo URL at minimum.
-3. LOCATION: Find precise GPS coordinates (latitude/longitude) for the property center.
-   - Search for the property address or APN to verify coordinates.
-   - These must NOT be 0.
-4. TECHNICALS: Find the APN (Assessor Parcel Number) from the listing or county records.
-5. ADDRESS: The full street/location address as it would appear on Google Maps.
+
+2. LOCATION & NAVIGATION:
+   - Find precise GPS coordinates (latitude/longitude) for the property center. These must NOT be 0.
+   - Use Google Maps to find the nearest named town or community (e.g., "Soda Springs" or "Serene Lakes"), not just the county seat.
+   - Calculate the driving distance to the nearest major hub/city (e.g., "45 min to Truckee" or "1.5 hrs to Sacramento").
+   - Find the property elevation in feet to confirm terrain characteristics.
+
+3. TECHNICALS: Find the APN (Assessor Parcel Number) from the listing or county records.
+
+4. ADDRESS: The full street/location address as it would appear on Google Maps.
    If no street address exists, use the nearest road or landmark with city/state/zip.
 
 You MUST respond with ONLY a JSON object (no markdown, no explanation, no extra text) with exactly these fields:
@@ -178,12 +124,14 @@ You MUST respond with ONLY a JSON object (no markdown, no explanation, no extra 
   "description": "string - 1-2 sentence property description",
   "name": "string - a short property name",
   "address": "string - full address",
-  "imageUrls": ["string array of up to 5 photo URLs"],
+  "nearestTown": "string - nearest named town or community, e.g. 'Soda Springs'",
+  "elevation": "string - elevation in feet, e.g. '6,752 ft'",
+  "drivingDistance": "string - driving distance to nearest major city/hub, e.g. '25 min to Truckee'",
   "listingStatus": "string - Active, Pending, Sold, or Unknown"
 }`;
 
   try {
-    const searchResponse = await ai.models.generateContent({
+    const response = await ai.models.generateContent({
       model: "gemini-2.5-flash",
       contents: prompt,
       config: {
@@ -191,7 +139,7 @@ You MUST respond with ONLY a JSON object (no markdown, no explanation, no extra 
       },
     });
 
-    const text = searchResponse.text || "";
+    const text = response.text || "";
     console.log("[ListingExtractor] Raw response length:", text.length);
 
     if (!text) {
@@ -199,23 +147,6 @@ You MUST respond with ONLY a JSON object (no markdown, no explanation, no extra 
     }
 
     const parsed = extractJsonFromText(text);
-
-    const address = String(parsed.address || "");
-    const searchImages: string[] = Array.isArray(parsed.imageUrls) ? parsed.imageUrls : [];
-
-    let contextImages: string[] = [];
-    const validSearchImages = searchImages.filter(u => u.startsWith('http'));
-    if (validSearchImages.length === 0) {
-      contextImages = await fetchImagesViaUrlContext(ai, validatedUrl, address);
-    }
-
-    const allImages = [...contextImages, ...validSearchImages]
-      .map((u: any) => String(u).trim())
-      .filter((u: string) => u.startsWith('http'));
-    let uniqueImages = [...new Set(allImages)].slice(0, 5);
-
-    const lat = Number(parsed.lat || parsed.latitude) || 0;
-    const lng = Number(parsed.lng || parsed.longitude) || 0;
 
     const result: ListingData = {
       apn: String(parsed.apn || ""),
@@ -227,8 +158,10 @@ You MUST respond with ONLY a JSON object (no markdown, no explanation, no extra 
       lng: Number(parsed.lng || parsed.longitude) || 0,
       description: String(parsed.description || ""),
       name: String(parsed.name || "New Ranch"),
-      address,
-      imageUrls: uniqueImages,
+      address: String(parsed.address || ""),
+      nearestTown: String(parsed.nearestTown || ""),
+      elevation: String(parsed.elevation || ""),
+      drivingDistance: String(parsed.drivingDistance || ""),
       listingStatus: String(parsed.listingStatus || "Unknown"),
     };
 
@@ -240,8 +173,9 @@ You MUST respond with ONLY a JSON object (no markdown, no explanation, no extra 
       lng: result.lng,
       county: result.county,
       state: result.state,
-      images: result.imageUrls.length,
-      imageUrls: result.imageUrls,
+      nearestTown: result.nearestTown,
+      elevation: result.elevation,
+      drivingDistance: result.drivingDistance,
     }));
 
     return validateExtractedData(result);

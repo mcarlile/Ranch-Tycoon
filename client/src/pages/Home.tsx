@@ -5,7 +5,6 @@ import {
   Box, 
   Card, 
   CardContent, 
-  CardMedia, 
   Typography, 
   Button, 
   Dialog, 
@@ -43,7 +42,7 @@ export default function Home() {
   const [, setLocation] = useLocation();
   const [openDialog, setOpenDialog] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<Ranch | null>(null);
-  const [newRanch, setNewRanch] = useState({ name: '', description: '', link: '', addedBy: '', price: 0, priceStr: '', acres: 0, lat: 0, lng: 0, address: '', imageUrl: '', county: '', state: '' });
+  const [newRanch, setNewRanch] = useState({ name: '', description: '', link: '', addedBy: '', price: 0, priceStr: '', acres: 0, lat: 0, lng: 0, address: '', county: '', state: '', nearestTown: '', elevation: '', drivingDistance: '' });
   const [extracting, setExtracting] = useState(false);
   const [extractError, setExtractError] = useState('');
   const [extractSuccess, setExtractSuccess] = useState(false);
@@ -61,7 +60,7 @@ export default function Home() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['ranches'] });
       setOpenDialog(false);
-      setNewRanch({ name: '', description: '', link: '', addedBy: '', price: 0, priceStr: '', acres: 0, lat: 0, lng: 0, address: '', imageUrl: '' });
+      setNewRanch({ name: '', description: '', link: '', addedBy: '', price: 0, priceStr: '', acres: 0, lat: 0, lng: 0, address: '', county: '', state: '', nearestTown: '', elevation: '', drivingDistance: '' });
       setExtractError('');
       setExtractSuccess(false);
     }
@@ -116,9 +115,11 @@ export default function Home() {
         lat: data.lat || prev.lat,
         lng: data.lng || prev.lng,
         address: data.address || prev.address,
-        imageUrl: (data.imageUrls && data.imageUrls.length > 0) ? data.imageUrls[0] : prev.imageUrl,
         county: data.county || prev.county,
         state: data.state || prev.state,
+        nearestTown: data.nearestTown || prev.nearestTown,
+        elevation: data.elevation || prev.elevation,
+        drivingDistance: data.drivingDistance || prev.drivingDistance,
       }));
       setExtractSuccess(true);
       if (!data.lat && !data.lng) {
@@ -145,10 +146,13 @@ export default function Home() {
       boundaries: [],
       waterRights: 'Unknown',
       mlsLink: newRanch.link || '',
-      image: newRanch.imageUrl || 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=800&auto=format&fit=crop',
+      image: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=800&auto=format&fit=crop',
       addedBy: newRanch.addedBy || 'Anonymous',
       county: newRanch.county || '',
       state: newRanch.state || '',
+      nearestTown: newRanch.nearestTown || '',
+      elevation: newRanch.elevation || '',
+      drivingDistance: newRanch.drivingDistance || '',
     });
   };
 
@@ -278,18 +282,11 @@ export default function Home() {
                   cursor: 'pointer',
                   display: 'flex',
                   flexDirection: 'row',
-                  height: '80px',
                   mb: 0,
                   position: 'relative',
                 }}
                 onClick={() => setLocation(`/ranch/${ranch.id}`)}
               >
-                <CardMedia
-                  component="img"
-                  image={ranch.image}
-                  alt={ranch.name}
-                  sx={{ width: 80, borderRight: '2px solid #404040' }}
-                />
                 <CardContent sx={{ p: 1, '&:last-child': { pb: 1 }, flexGrow: 1, overflow: 'hidden' }}>
                   <Typography variant="subtitle2" component="div" noWrap sx={{ fontFamily: '"VT323", monospace', fontSize: '1.2rem', lineHeight: 1 }}>
                     {ranch.name}
@@ -297,9 +294,14 @@ export default function Home() {
                   <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontSize: '0.7rem', mt: 0.5, lineHeight: 1.2 }}>
                     {ranch.priceStr} • {ranch.acres} AC
                   </Typography>
-                  {(ranch.county || ranch.state) && (
+                  {(ranch.county || ranch.state || ranch.nearestTown) && (
                     <Typography variant="caption" sx={{ display: 'block', fontSize: '0.65rem', color: '#666', lineHeight: 1.2 }}>
-                      {[ranch.county, ranch.state].filter(Boolean).join(', ')}
+                      {ranch.nearestTown ? `${ranch.nearestTown} · ` : ''}{[ranch.county ? `${ranch.county} Co.` : '', ranch.state].filter(Boolean).join(', ')}
+                    </Typography>
+                  )}
+                  {ranch.elevation && (
+                    <Typography variant="caption" sx={{ display: 'block', fontSize: '0.6rem', color: '#888', lineHeight: 1.2 }}>
+                      {ranch.elevation}{ranch.drivingDistance ? ` · ${ranch.drivingDistance}` : ''}
                     </Typography>
                   )}
                   <Typography variant="caption" sx={{ fontSize: '0.65rem', color: '#2d5f2e', fontWeight: 'bold' }}>

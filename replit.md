@@ -32,7 +32,7 @@ A collaborative web app where users build virtual ranches. Users can browse, cre
 
 ## Data Model
 
-- `ranches` - name, description, price, acres, lat/lng, boundaries (jsonb), waterRights, mlsLink, image, addedBy, county, state
+- `ranches` - name, description, price, acres, lat/lng, boundaries (jsonb), waterRights, mlsLink, image, addedBy, county, state, nearestTown, elevation, drivingDistance
 - `placed_items` - ranchId, tileX, tileY, itemType (house/road)
 
 ## API Routes
