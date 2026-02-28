@@ -11,7 +11,7 @@ import {
 } from '@mui/material';
 import { MOCK_RANCHES } from '@/lib/mockData';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, BarChart, Bar } from 'recharts';
-import { MapContainer, TileLayer, Marker } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Polygon } from 'react-leaflet';
 import L from 'leaflet';
 
 // Fix Leaflet icon issue
@@ -28,36 +28,79 @@ const precipData = Array.from({ length: 50 }).map((_, i) => ({
   inches: 12 + Math.sin(i) * 5 + Math.random() * 4
 }));
 
-// Mock map grid data for the isometric view
-const generateGrid = () => {
+// Ray-casting algorithm for point in polygon
+function pointInPolygon(point: number[], vs: number[][]) {
+    let x = point[0], y = point[1];
+    let inside = false;
+    for (let i = 0, j = vs.length - 1; i < vs.length; j = i++) {
+        let xi = vs[i][0], yi = vs[i][1];
+        let xj = vs[j][0], yj = vs[j][1];
+        let intersect = ((yi > y) !== (yj > y))
+            && (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
+        if (intersect) inside = !inside;
+    }
+    return inside;
+}
+
+function IsometricMap({ ranch }: { ranch: any }) {
+  const tileSize = 20; // smaller px for higher resolution
+  const GRID_SIZE = 45; // larger grid
+  
+  const boundaries = ranch.boundaries || [];
+  
+  let minLat = Infinity, maxLat = -Infinity;
+  let minLng = Infinity, maxLng = -Infinity;
+
+  if (boundaries.length > 0) {
+    boundaries.forEach((p: number[]) => {
+      if (p[0] < minLat) minLat = p[0];
+      if (p[0] > maxLat) maxLat = p[0];
+      if (p[1] < minLng) minLng = p[1];
+      if (p[1] > maxLng) maxLng = p[1];
+    });
+  } else {
+    // fallback if no boundaries
+    minLat = ranch.lat - 0.01; maxLat = ranch.lat + 0.01;
+    minLng = ranch.lng - 0.01; maxLng = ranch.lng + 0.01;
+  }
+
+  // Generate grid based on boundaries
   const grid = [];
-  for (let y = 0; y < 15; y++) {
+  for (let y = 0; y < GRID_SIZE; y++) {
     const row = [];
-    for (let x = 0; x < 15; x++) {
-      // 0: grass, 1: water, 2: tree, 3: road
-      let type = 0; // default grass
+    for (let x = 0; x < GRID_SIZE; x++) {
+      // Map grid back to lat/lng
+      const lat = minLat + (y / (GRID_SIZE - 1)) * (maxLat - minLat);
+      const lng = minLng + (x / (GRID_SIZE - 1)) * (maxLng - minLng);
       
-      // Make a river/waterway
-      if (x + y > 12 && x + y < 16) type = 1;
+      let inside = true;
+      if (boundaries.length > 0) {
+        inside = pointInPolygon([lat, lng], boundaries);
+      }
+
+      if (!inside) {
+        row.push(null); // outside property
+        continue;
+      }
+
+      // Inside property terrain generation
+      let type = 0; // grass
       
-      // Make a road
-      if (y === 7) type = 3;
+      // procedural water/road using coordinate math
+      const noise = Math.sin(x * 0.2) + Math.cos(y * 0.2);
+      if (noise > 1.2 && noise < 1.6) type = 1; // waterway
       
-      // Add random trees on grass
-      if (type === 0 && Math.random() > 0.8) type = 2;
+      const noiseRoad = Math.sin(x * 0.5 + y * 0.5);
+      if (noiseRoad > 1.3 && type === 0) type = 3; // dirt road
+      
+      // Random trees
+      if (type === 0 && Math.random() > 0.85) type = 2;
       
       row.push(type);
     }
     grid.push(row);
   }
-  return grid;
-};
 
-const ISOMETRIC_GRID = generateGrid();
-
-function IsometricMap() {
-  const tileSize = 40; // px
-  
   return (
     <Box sx={{ 
       width: '100%', 
@@ -67,58 +110,65 @@ function IsometricMap() {
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
-      position: 'relative'
+      position: 'relative',
+      backgroundImage: 'radial-gradient(#112211 1px, transparent 1px)',
+      backgroundSize: '20px 20px'
     }}>
       {/* 3D Transform Container */}
       <Box sx={{
         transform: 'rotateX(60deg) rotateZ(-45deg)',
         transformStyle: 'preserve-3d',
-        width: tileSize * 15,
-        height: tileSize * 15,
+        width: tileSize * GRID_SIZE,
+        height: tileSize * GRID_SIZE,
         position: 'relative',
-        boxShadow: '20px 20px 50px rgba(0,0,0,0.5)'
       }}>
-        {ISOMETRIC_GRID.map((row, y) => (
-          row.map((type, x) => (
-            <Box
-              key={`${x}-${y}`}
-              sx={{
-                position: 'absolute',
-                width: tileSize,
-                height: tileSize,
-                left: x * tileSize,
-                top: y * tileSize,
-                backgroundColor: 
-                  type === 1 ? '#4a90e2' : // water
-                  type === 3 ? '#8b7355' : // dirt road
-                  '#3d7f3e', // grass
-                border: '1px solid rgba(0,0,0,0.1)',
-                boxSizing: 'border-box',
-                transformStyle: 'preserve-3d',
-                cursor: 'pointer',
-                '&:hover': {
-                  opacity: 0.8,
-                  border: '1px solid #fff'
-                }
-              }}
-              title={`Tile (${x},${y})`}
-            >
-              {/* Tree object sticking up */}
-              {type === 2 && (
-                <Box sx={{
+        {grid.map((row, y) => (
+          row.map((type, x) => {
+            if (type === null) return null; // don't render outside boundaries
+
+            return (
+              <Box
+                key={`${x}-${y}`}
+                sx={{
                   position: 'absolute',
-                  width: tileSize * 0.6,
-                  height: tileSize * 1.5,
-                  backgroundColor: '#1a4314',
-                  bottom: '50%',
-                  left: '20%',
-                  transform: 'rotateX(-90deg) rotateY(-45deg)',
-                  transformOrigin: 'bottom center',
-                  boxShadow: 'inset -5px 0 10px rgba(0,0,0,0.5)'
-                }} />
-              )}
-            </Box>
-          ))
+                  width: tileSize,
+                  height: tileSize,
+                  left: x * tileSize,
+                  top: y * tileSize,
+                  backgroundColor: 
+                    type === 1 ? '#4a90e2' : // water
+                    type === 3 ? '#8b7355' : // dirt road
+                    '#3d7f3e', // grass
+                  border: '1px solid rgba(0,0,0,0.1)',
+                  boxSizing: 'border-box',
+                  transformStyle: 'preserve-3d',
+                  cursor: 'pointer',
+                  '&:hover': {
+                    opacity: 0.8,
+                    border: '1px solid #fff',
+                    transform: 'translateZ(2px)'
+                  },
+                  transition: 'transform 0.1s'
+                }}
+                title={`Tile (${x},${y})`}
+              >
+                {/* Tree object sticking up */}
+                {type === 2 && (
+                  <Box sx={{
+                    position: 'absolute',
+                    width: tileSize * 0.6,
+                    height: tileSize * 1.5,
+                    backgroundColor: '#1a4314',
+                    bottom: '50%',
+                    left: '20%',
+                    transform: 'rotateX(-90deg) rotateY(-45deg)',
+                    transformOrigin: 'bottom center',
+                    boxShadow: 'inset -3px 0 6px rgba(0,0,0,0.5)'
+                  }} />
+                )}
+              </Box>
+            );
+          })
         ))}
       </Box>
     </Box>
@@ -165,10 +215,10 @@ export default function RanchDetail() {
               borderBottom: '2px solid #808080'
             }}>
               <span>VIRTUAL ISOMETRIC PROPERTY VIEW</span>
-              <span>ZOOM: 100%</span>
+              <span>PARCEL SHAPE ANALYZED</span>
             </Box>
             <Box sx={{ height: 'calc(100% - 36px)', width: '100%' }}>
-              <IsometricMap />
+              <IsometricMap ranch={ranch} />
             </Box>
           </Paper>
 
@@ -239,14 +289,21 @@ export default function RanchDetail() {
               <Box sx={{ height: '200px', width: '100%', border: '2px solid #404040' }}>
                 <MapContainer 
                   center={[ranch.lat, ranch.lng]} 
-                  zoom={14} 
+                  zoom={13} 
                   style={{ height: '100%', width: '100%' }}
                 >
                   <TileLayer
                     attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
                     url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
                   />
-                  <Marker position={[ranch.lat, ranch.lng]} />
+                  {ranch.boundaries && ranch.boundaries.length > 0 ? (
+                    <Polygon 
+                      positions={ranch.boundaries as [number, number][]} 
+                      pathOptions={{ color: '#ffeb3b', weight: 3, fillColor: '#ffeb3b', fillOpacity: 0.2 }} 
+                    />
+                  ) : (
+                    <Marker position={[ranch.lat, ranch.lng]} />
+                  )}
                 </MapContainer>
               </Box>
             </CardContent>
