@@ -14,13 +14,15 @@ A collaborative web app where users build virtual ranches. Users can browse, cre
 - Homepage with ranch cards + interactive Leaflet map
 - Sort/filter by price, acreage, contributor
 - Create ranch dialog with MLS listing link
+- Mobile-responsive detail page with tab bar (Ranch / Details)
 - Ranch detail page with:
   - CSS-based isometric 3D terrain (80x80 grid, ray-cast parcel boundaries)
   - Compass, pan/zoom/rotate controls
   - Construction toolbox (houses, roads, eraser) - persisted to DB
-  - Satellite map with parcel polygon overlay
-  - Precipitation chart (50yr)
-  - Water report & well completion data
+  - Satellite map with parcel polygon overlay (real BLM PLSS boundaries)
+  - Real location metadata (nearest town, county, state, country via OSM Nominatim)
+  - Real precipitation chart (Open-Meteo Historical Weather API)
+  - Real USGS groundwater well data (NWIS API)
 
 ## Data Model
 
@@ -36,10 +38,14 @@ A collaborative web app where users build virtual ranches. Users can browse, cre
 - `POST /api/ranches/:id/items` - place item on ranch
 - `DELETE /api/ranches/:id/items` - remove item from ranch
 - `GET /api/parcels/lookup?lat=&lng=` - lookup parcel boundaries from BLM PLSS / Census GIS
+- `GET /api/geo/reverse?lat=&lng=` - reverse geocode for location metadata (OSM Nominatim)
+- `GET /api/water/groundwater?lat=&lng=&radius=` - USGS NWIS groundwater well data
+- `GET /api/water/precipitation?lat=&lng=&years=` - Open-Meteo historical precipitation
 
-## GIS Integration
+## External Data Sources (all free, no API keys)
 
-Server-side parcel boundary lookup queries real public GIS services:
-1. **BLM PLSS Quarter Section** (layer 3) - finest granularity, covers western US
-2. **BLM PLSS Section** (layer 2) - full section boundaries
-3. **Census TIGERweb** - census tract boundaries as fallback
+1. **BLM PLSS** - parcel/section boundaries (gis.blm.gov)
+2. **Census TIGERweb** - census tract boundaries (tigerweb.geo.census.gov)
+3. **OSM Nominatim** - reverse geocoding (nominatim.openstreetmap.org)
+4. **Open-Meteo** - historical weather/precipitation (archive-api.open-meteo.com)
+5. **USGS NWIS** - groundwater well monitoring (waterservices.usgs.gov)

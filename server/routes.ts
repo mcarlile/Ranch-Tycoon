@@ -3,6 +3,8 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertRanchSchema, insertPlacedItemSchema } from "@shared/schema";
 import { lookupParcelBoundary } from "./parcelLookup";
+import { reverseGeocode } from "./geoLookup";
+import { fetchGroundwaterData, fetchHistoricPrecipitation } from "./waterData";
 import { z } from "zod";
 
 export async function registerRoutes(
@@ -26,6 +28,50 @@ export async function registerRoutes(
       return res.json({ boundaries: [], source: "none", message: "No parcel found at these coordinates" });
     } catch (err: any) {
       return res.status(500).json({ message: err.message || "Parcel lookup failed" });
+    }
+  });
+
+  app.get("/api/geo/reverse", async (req, res) => {
+    const lat = parseFloat(req.query.lat as string);
+    const lng = parseFloat(req.query.lng as string);
+    if (isNaN(lat) || isNaN(lng)) {
+      return res.status(400).json({ message: "lat and lng query params required" });
+    }
+    try {
+      const result = await reverseGeocode(lat, lng);
+      return res.json(result || { nearestTown: "Unknown", county: "Unknown", state: "Unknown", country: "Unknown", displayName: "" });
+    } catch (err: any) {
+      return res.status(500).json({ message: err.message || "Geocoding failed" });
+    }
+  });
+
+  app.get("/api/water/groundwater", async (req, res) => {
+    const lat = parseFloat(req.query.lat as string);
+    const lng = parseFloat(req.query.lng as string);
+    const radius = parseFloat(req.query.radius as string) || 5;
+    if (isNaN(lat) || isNaN(lng)) {
+      return res.status(400).json({ message: "lat and lng query params required" });
+    }
+    try {
+      const result = await fetchGroundwaterData(lat, lng, radius);
+      return res.json(result);
+    } catch (err: any) {
+      return res.status(500).json({ message: err.message || "Groundwater lookup failed" });
+    }
+  });
+
+  app.get("/api/water/precipitation", async (req, res) => {
+    const lat = parseFloat(req.query.lat as string);
+    const lng = parseFloat(req.query.lng as string);
+    const years = parseInt(req.query.years as string) || 30;
+    if (isNaN(lat) || isNaN(lng)) {
+      return res.status(400).json({ message: "lat and lng query params required" });
+    }
+    try {
+      const result = await fetchHistoricPrecipitation(lat, lng, years);
+      return res.json(result);
+    } catch (err: any) {
+      return res.status(500).json({ message: err.message || "Precipitation lookup failed" });
     }
   });
 

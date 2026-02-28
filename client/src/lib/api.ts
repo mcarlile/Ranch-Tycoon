@@ -71,3 +71,37 @@ export async function lookupParcel(lat: number, lng: number): Promise<{
 }> {
   return fetchJson(`/api/parcels/lookup?lat=${lat}&lng=${lng}`);
 }
+
+export async function reverseGeocode(lat: number, lng: number): Promise<{
+  nearestTown: string;
+  county: string;
+  state: string;
+  country: string;
+  postcode?: string;
+  displayName: string;
+}> {
+  return fetchJson(`/api/geo/reverse?lat=${lat}&lng=${lng}`);
+}
+
+export async function fetchGroundwater(lat: number, lng: number, radius: number = 5): Promise<{
+  wells: {
+    siteCode: string;
+    siteName: string;
+    latitude: number;
+    longitude: number;
+    wellDepth?: number;
+    aquiferType?: string;
+    measurements: { date: string; depthFt: number }[];
+  }[];
+  searchRadiusMiles: number;
+  totalSites: number;
+}> {
+  return fetchJson(`/api/water/groundwater?lat=${lat}&lng=${lng}&radius=${radius}`);
+}
+
+export async function fetchPrecipitation(lat: number, lng: number, years: number = 30): Promise<{
+  year: number;
+  inches: number;
+}[]> {
+  return fetchJson(`/api/water/precipitation?lat=${lat}&lng=${lng}&years=${years}`);
+}

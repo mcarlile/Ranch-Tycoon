@@ -12,10 +12,16 @@ import {
   IconButton,
   ToggleButton,
   ToggleButtonGroup,
-  CircularProgress
+  CircularProgress,
+  Tabs,
+  Tab,
+  useMediaQuery,
+  useTheme,
+  Chip,
+  Skeleton
 } from '@mui/material';
-import { Add as AddIcon, Remove as RemoveIcon, Home as HomeIcon, Delete as DeleteIcon, PanTool as PanToolIcon, Timeline as RoadIcon, OpenInNew as OpenInNewIcon } from '@mui/icons-material';
-import { fetchRanch, fetchPlacedItems, placeItem, removeItem, lookupParcel } from '@/lib/api';
+import { Add as AddIcon, Remove as RemoveIcon, Home as HomeIcon, Delete as DeleteIcon, PanTool as PanToolIcon, Timeline as RoadIcon, OpenInNew as OpenInNewIcon, WaterDrop as WaterDropIcon, Terrain as TerrainIcon } from '@mui/icons-material';
+import { fetchRanch, fetchPlacedItems, placeItem, removeItem, lookupParcel, reverseGeocode, fetchGroundwater, fetchPrecipitation } from '@/lib/api';
 import { queryClient } from '@/lib/queryClient';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer } from 'recharts';
 import { MapContainer, TileLayer, Marker, Polygon } from 'react-leaflet';
@@ -29,11 +35,6 @@ L.Icon.Default.mergeOptions({
   iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png',
   shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
 });
-
-const precipData = Array.from({ length: 50 }).map((_, i) => ({
-  year: 1974 + i,
-  inches: +(12 + Math.sin(i * 0.5) * 5 + Math.sin(i * 0.13) * 3).toFixed(1)
-}));
 
 function pointInPolygon(point: number[], vs: number[][]) {
     let x = point[0], y = point[1];
@@ -481,6 +482,9 @@ function IsometricMap({ ranch, placedItemsData }: { ranch: Ranch, placedItemsDat
 export default function RanchDetail() {
   const [, params] = useRoute('/ranch/:id');
   const [, setLocation] = useLocation();
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('md'));
+  const [mobileTab, setMobileTab] = useState(0);
   
   const ranchId = parseInt(params?.id || '0');
 
@@ -504,6 +508,30 @@ export default function RanchDetail() {
     retry: 1,
   });
 
+  const { data: geoData, isLoading: geoLoading } = useQuery({
+    queryKey: ['geo', ranch?.lat, ranch?.lng],
+    queryFn: () => reverseGeocode(ranch!.lat, ranch!.lng),
+    enabled: !!ranch,
+    staleTime: Infinity,
+    retry: 1,
+  });
+
+  const { data: groundwaterData, isLoading: gwLoading } = useQuery({
+    queryKey: ['groundwater', ranch?.lat, ranch?.lng],
+    queryFn: () => fetchGroundwater(ranch!.lat, ranch!.lng, 5),
+    enabled: !!ranch,
+    staleTime: Infinity,
+    retry: 1,
+  });
+
+  const { data: precipData, isLoading: precipLoading } = useQuery({
+    queryKey: ['precipitation', ranch?.lat, ranch?.lng],
+    queryFn: () => fetchPrecipitation(ranch!.lat, ranch!.lng, 30),
+    enabled: !!ranch,
+    staleTime: Infinity,
+    retry: 1,
+  });
+
   if (ranchLoading || !ranch) {
     return (
       <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
@@ -517,226 +545,401 @@ export default function RanchDetail() {
   const boundaries = gisBoundaries.length >= 3 ? gisBoundaries : storedBoundaries;
   const googleMapsUrl = `https://www.google.com/maps?q=${ranch.lat},${ranch.lng}`;
 
-  return (
-    <Box sx={{ flexGrow: 1, p: { xs: 1, sm: 3 }, minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-      <Box sx={{ mb: 3 }}>
-        <Button onClick={() => setLocation('/')} sx={{ mb: 2 }}>
-          &lt; Back to Region Map
-        </Button>
-        <Paper elevation={0} sx={{ p: 2, display: 'inline-block', width: '100%' }}>
-          <Typography variant="h3" component="h1" color="primary">
-            {ranch.name}
+  const avgWellDepth = groundwaterData?.wells?.length
+    ? (groundwaterData.wells.reduce((sum, w) => sum + (w.wellDepth || 0), 0) / groundwaterData.wells.filter(w => w.wellDepth).length)
+    : null;
+
+  const avgStaticLevel = groundwaterData?.wells?.length
+    ? (() => {
+        const allMeasurements = groundwaterData.wells.flatMap(w => w.measurements);
+        if (allMeasurements.length === 0) return null;
+        return allMeasurements.reduce((sum, m) => sum + m.depthFt, 0) / allMeasurements.length;
+      })()
+    : null;
+
+  const ranchTabContent = (
+    <>
+      <Paper sx={{ height: { xs: '400px', md: '600px' }, p: 0.5, mb: 3, display: 'flex', flexDirection: 'column' }}>
+        <Box sx={{ 
+          backgroundColor: '#404040', 
+          color: '#fff', 
+          p: 1, 
+          fontFamily: '"VT323", monospace',
+          display: 'flex',
+          justifyContent: 'space-between',
+          borderBottom: '2px solid #808080',
+          fontSize: { xs: '0.75rem', sm: '1rem' }
+        }}>
+          <span>VIRTUAL ISOMETRIC PROPERTY VIEW</span>
+          <span>TOPOGRAPHIC DATA LOADED</span>
+        </Box>
+        <Box sx={{ flexGrow: 1, width: '100%', position: 'relative' }}>
+          <IsometricMap ranch={ranch} placedItemsData={placedItemsData} />
+        </Box>
+      </Paper>
+
+      <Card sx={{ mb: 3 }}>
+        <CardContent>
+          <Typography variant="h5" gutterBottom color="primary">
+            Historic Precipitation
           </Typography>
-          <Typography variant="subtitle1" sx={{ mt: 1 }}>
-            {ranch.description}
+          <Typography variant="caption" display="block" color="text.secondary" mb={1}>
+            Source: Open-Meteo Historical Weather API ({precipData?.length || 0} years)
           </Typography>
-          <Typography variant="caption" sx={{ mt: 1, display: 'block', color: 'text.secondary' }}>
-            Contributed by: {ranch.addedBy}
-          </Typography>
-        </Paper>
-      </Box>
-      <Grid container spacing={3}>
-        <Grid item xs={12} md={8}>
-          <Paper sx={{ height: '600px', p: 0.5, mb: 3, display: 'flex', flexDirection: 'column' }}>
-            <Box sx={{ 
-              backgroundColor: '#404040', 
-              color: '#fff', 
-              p: 1, 
-              fontFamily: '"VT323", monospace',
-              display: 'flex',
-              justifyContent: 'space-between',
-              borderBottom: '2px solid #808080'
-            }}>
-              <span>VIRTUAL ISOMETRIC PROPERTY VIEW</span>
-              <span>TOPOGRAPHIC DATA LOADED</span>
+          <Divider sx={{ my: 1 }} />
+          {precipLoading ? (
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 4, justifyContent: 'center' }}>
+              <CircularProgress size={20} />
+              <Typography variant="body2" fontFamily='"VT323", monospace'>Fetching precipitation records...</Typography>
             </Box>
-            <Box sx={{ flexGrow: 1, width: '100%', position: 'relative' }}>
-              <IsometricMap ranch={ranch} placedItemsData={placedItemsData} />
-            </Box>
-          </Paper>
-
-          <Card>
-            <CardContent>
-              <Typography variant="h5" gutterBottom color="primary">
-                Historic Precipitation (50 Years)
-              </Typography>
-              <Divider sx={{ my: 2 }} />
-              <Box sx={{ height: 250, width: '100%' }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={precipData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#808080" />
-                    <XAxis dataKey="year" stroke="#000" />
-                    <YAxis stroke="#000" />
-                    <RechartsTooltip 
-                      contentStyle={{ 
-                        backgroundColor: '#c3c7cb', 
-                        border: '2px solid',
-                        borderColor: '#dfdfdf #404040 #404040 #dfdfdf',
-                        borderRadius: 0
-                      }} 
-                    />
-                    <Bar dataKey="inches" fill="#2d5f2e" />
-                  </BarChart>
-                </ResponsiveContainer>
-              </Box>
-            </CardContent>
-          </Card>
-        </Grid>
-
-        <Grid item xs={12} md={4}>
-          <Card sx={{ mb: 3 }}>
-            <CardContent>
-              <Typography variant="h5" gutterBottom color="primary">
-                Property Metadata
-              </Typography>
-              <Divider sx={{ my: 1 }} />
-              <Box sx={{ my: 2 }}>
-                <Typography variant="overline" color="text.secondary">List Price</Typography>
-                <Typography variant="h4" fontFamily='"VT323", monospace'>{ranch.priceStr}</Typography>
-              </Box>
-              <Box sx={{ my: 2 }}>
-                <Typography variant="overline" color="text.secondary">Total Acres</Typography>
-                <Typography variant="h4" fontFamily='"VT323", monospace'>{ranch.acres} AC</Typography>
-              </Box>
-              <Box sx={{ mt: 3, display: 'flex', flexDirection: 'column', gap: 1 }}>
-                <Button 
-                  data-testid="button-view-listing"
-                  variant="contained" 
-                  color="primary" 
-                  fullWidth 
-                  onClick={() => window.open(ranch.mlsLink, '_blank')}
-                >
-                  View Original Listing
-                </Button>
-                <Button 
-                  data-testid="button-view-google-maps"
-                  variant="outlined" 
-                  color="primary" 
-                  fullWidth 
-                  endIcon={<OpenInNewIcon />}
-                  onClick={() => window.open(googleMapsUrl, '_blank')}
-                >
-                  View in Google Maps
-                </Button>
-              </Box>
-            </CardContent>
-          </Card>
-
-          <Card sx={{ mb: 3 }}>
-            <CardContent sx={{ p: 1, '&:last-child': { pb: 1 } }}>
-              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
-                <Typography variant="subtitle2" fontFamily='"VT323", monospace' fontSize="1.2rem">LOCATION</Typography>
-                <Button
-                  data-testid="button-google-maps"
-                  size="small"
-                  variant="outlined"
-                  endIcon={<OpenInNewIcon sx={{ fontSize: '14px !important' }} />}
-                  onClick={() => window.open(googleMapsUrl, '_blank')}
-                  sx={{ fontFamily: '"VT323", monospace', fontSize: '0.85rem', py: 0, textTransform: 'none' }}
-                >
-                  Google Maps
-                </Button>
-              </Box>
-              <Box sx={{ height: '200px', width: '100%', border: '2px solid #404040' }}>
-                <MapContainer 
-                  center={[ranch.lat, ranch.lng]} 
-                  zoom={boundaries.length >= 3 ? 15 : 13} 
-                  style={{ height: '100%', width: '100%' }}
-                >
-                  <TileLayer
-                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-                    url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+          ) : precipData && precipData.length > 0 ? (
+            <Box sx={{ height: 250, width: '100%' }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={precipData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#808080" />
+                  <XAxis dataKey="year" stroke="#000" fontSize={11} />
+                  <YAxis stroke="#000" unit='"' />
+                  <RechartsTooltip 
+                    contentStyle={{ 
+                      backgroundColor: '#c3c7cb', 
+                      border: '2px solid',
+                      borderColor: '#dfdfdf #404040 #404040 #dfdfdf',
+                      borderRadius: 0
+                    }}
+                    formatter={(value: number) => [`${value}"`, 'Precipitation']}
                   />
-                  {boundaries.length >= 3 ? (
-                    <Polygon 
-                      positions={boundaries as [number, number][]} 
-                      pathOptions={{ color: '#ffeb3b', weight: 3, fillColor: '#ffeb3b', fillOpacity: 0.2 }} 
-                    />
-                  ) : (
-                    <Marker position={[ranch.lat, ranch.lng]} />
-                  )}
-                </MapContainer>
-              </Box>
-              {parcelLoading && (
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1 }}>
-                  <CircularProgress size={12} />
-                  <Typography variant="caption" color="text.secondary" fontFamily='"VT323", monospace'>
-                    Querying county GIS records...
-                  </Typography>
-                </Box>
-              )}
-              {parcelData && parcelData.source !== 'none' && (
-                <Box sx={{ mt: 1, p: 0.5, backgroundColor: '#a5b5a5', border: '1px solid #808080' }}>
-                  <Typography variant="caption" fontFamily='"VT323", monospace' fontSize="0.85rem" display="block" data-testid="text-parcel-source">
-                    GIS Source: {parcelData.source}
-                  </Typography>
-                  {parcelData.parcelId && (
-                    <Typography variant="caption" fontFamily='"VT323", monospace' fontSize="0.85rem" display="block" data-testid="text-parcel-id">
-                      Parcel ID: {parcelData.parcelId}
-                    </Typography>
-                  )}
-                  {parcelData.owner && (
-                    <Typography variant="caption" fontFamily='"VT323", monospace' fontSize="0.85rem" display="block">
-                      Owner: {parcelData.owner}
-                    </Typography>
-                  )}
-                  {parcelData.address && (
-                    <Typography variant="caption" fontFamily='"VT323", monospace' fontSize="0.85rem" display="block">
-                      Situs: {parcelData.address}
-                    </Typography>
-                  )}
-                </Box>
-              )}
-              {parcelData && parcelData.source === 'none' && (
-                <Typography variant="caption" color="text.secondary" fontFamily='"VT323", monospace' sx={{ mt: 0.5, display: 'block' }}>
-                  No parcel boundary found in public GIS records
-                </Typography>
-              )}
-              <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
-                {ranch.lat.toFixed(6)}, {ranch.lng.toFixed(6)}
-              </Typography>
-            </CardContent>
-          </Card>
+                  <Bar dataKey="inches" fill="#2d5f2e" />
+                </BarChart>
+              </ResponsiveContainer>
+            </Box>
+          ) : (
+            <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
+              No precipitation data available for this location.
+            </Typography>
+          )}
+        </CardContent>
+      </Card>
+    </>
+  );
 
-          <Card sx={{ mb: 3 }}>
-            <CardContent>
-              <Typography variant="h5" gutterBottom color="secondary">
-                Water Report
-              </Typography>
-              <Divider sx={{ my: 1 }} />
-              
+  const detailsTabContent = (
+    <>
+      <Card sx={{ mb: 3 }}>
+        <CardContent>
+          <Typography variant="h5" gutterBottom color="primary">
+            Property Metadata
+          </Typography>
+          <Divider sx={{ my: 1 }} />
+          <Box sx={{ my: 2 }}>
+            <Typography variant="overline" color="text.secondary">List Price</Typography>
+            <Typography variant="h4" fontFamily='"VT323", monospace' data-testid="text-price">{ranch.priceStr}</Typography>
+          </Box>
+          <Box sx={{ my: 2 }}>
+            <Typography variant="overline" color="text.secondary">Total Acres</Typography>
+            <Typography variant="h4" fontFamily='"VT323", monospace' data-testid="text-acres">{ranch.acres} AC</Typography>
+          </Box>
+
+          <Divider sx={{ my: 2 }} />
+
+          {geoLoading ? (
+            <Box sx={{ my: 2 }}>
+              <Skeleton variant="text" width="60%" />
+              <Skeleton variant="text" width="80%" />
+              <Skeleton variant="text" width="50%" />
+            </Box>
+          ) : geoData ? (
+            <>
               <Box sx={{ my: 2 }}>
-                <Typography variant="overline" color="text.secondary">Water Rights</Typography>
-                <Typography variant="body1" fontWeight="500">{ranch.waterRights}</Typography>
+                <Typography variant="overline" color="text.secondary">Nearest Town</Typography>
+                <Typography variant="h6" fontFamily='"VT323", monospace' data-testid="text-nearest-town">{geoData.nearestTown}</Typography>
               </Box>
+              <Box sx={{ my: 2 }}>
+                <Typography variant="overline" color="text.secondary">County</Typography>
+                <Typography variant="h6" fontFamily='"VT323", monospace' data-testid="text-county">{geoData.county}</Typography>
+              </Box>
+              <Box sx={{ my: 2 }}>
+                <Typography variant="overline" color="text.secondary">State / Country</Typography>
+                <Typography variant="h6" fontFamily='"VT323", monospace' data-testid="text-state-country">
+                  {geoData.state}, {geoData.country}
+                </Typography>
+              </Box>
+              {geoData.postcode && (
+                <Box sx={{ my: 2 }}>
+                  <Typography variant="overline" color="text.secondary">Postal Code</Typography>
+                  <Typography variant="body1" fontFamily='"VT323", monospace' data-testid="text-postcode">{geoData.postcode}</Typography>
+                </Box>
+              )}
+            </>
+          ) : null}
 
-              <Paper elevation={0} sx={{ p: 2, backgroundColor: '#a5b5a5', border: '1px solid #404040' }}>
-                <Typography variant="subtitle2" gutterBottom fontFamily='"VT323", monospace' fontSize="1.2rem">
-                  WELL COMPLETION API PING
+          <Box sx={{ mt: 3, display: 'flex', flexDirection: 'column', gap: 1 }}>
+            <Button 
+              data-testid="button-view-listing"
+              variant="contained" 
+              color="primary" 
+              fullWidth 
+              onClick={() => window.open(ranch.mlsLink, '_blank')}
+            >
+              View Original Listing
+            </Button>
+            <Button 
+              data-testid="button-view-google-maps"
+              variant="outlined" 
+              color="primary" 
+              fullWidth 
+              endIcon={<OpenInNewIcon />}
+              onClick={() => window.open(googleMapsUrl, '_blank')}
+            >
+              View in Google Maps
+            </Button>
+          </Box>
+        </CardContent>
+      </Card>
+
+      <Card sx={{ mb: 3 }}>
+        <CardContent sx={{ p: 1, '&:last-child': { pb: 1 } }}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
+            <Typography variant="subtitle2" fontFamily='"VT323", monospace' fontSize="1.2rem">LOCATION</Typography>
+            <Button
+              data-testid="button-google-maps"
+              size="small"
+              variant="outlined"
+              endIcon={<OpenInNewIcon sx={{ fontSize: '14px !important' }} />}
+              onClick={() => window.open(googleMapsUrl, '_blank')}
+              sx={{ fontFamily: '"VT323", monospace', fontSize: '0.85rem', py: 0, textTransform: 'none' }}
+            >
+              Google Maps
+            </Button>
+          </Box>
+          <Box sx={{ height: '200px', width: '100%', border: '2px solid #404040' }}>
+            <MapContainer 
+              center={[ranch.lat, ranch.lng]} 
+              zoom={boundaries.length >= 3 ? 15 : 13} 
+              style={{ height: '100%', width: '100%' }}
+            >
+              <TileLayer
+                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+              />
+              {boundaries.length >= 3 ? (
+                <Polygon 
+                  positions={boundaries as [number, number][]} 
+                  pathOptions={{ color: '#ffeb3b', weight: 3, fillColor: '#ffeb3b', fillOpacity: 0.2 }} 
+                />
+              ) : (
+                <Marker position={[ranch.lat, ranch.lng]} />
+              )}
+            </MapContainer>
+          </Box>
+          {parcelLoading && (
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1 }}>
+              <CircularProgress size={12} />
+              <Typography variant="caption" color="text.secondary" fontFamily='"VT323", monospace'>
+                Querying county GIS records...
+              </Typography>
+            </Box>
+          )}
+          {parcelData && parcelData.source !== 'none' && (
+            <Box sx={{ mt: 1, p: 0.5, backgroundColor: '#a5b5a5', border: '1px solid #808080' }}>
+              <Typography variant="caption" fontFamily='"VT323", monospace' fontSize="0.85rem" display="block" data-testid="text-parcel-source">
+                GIS Source: {parcelData.source}
+              </Typography>
+              {parcelData.parcelId && (
+                <Typography variant="caption" fontFamily='"VT323", monospace' fontSize="0.85rem" display="block" data-testid="text-parcel-id">
+                  Parcel ID: {parcelData.parcelId}
                 </Typography>
-                <Typography variant="caption" display="block" color="text.secondary" mb={1}>
-                  Radius: 5 miles from centroid
+              )}
+              {parcelData.owner && (
+                <Typography variant="caption" fontFamily='"VT323", monospace' fontSize="0.85rem" display="block">
+                  Owner: {parcelData.owner}
                 </Typography>
-                <Grid container spacing={1}>
-                  <Grid item xs={6}>
-                    <Typography variant="caption">Avg Static Level</Typography>
+              )}
+              {parcelData.address && (
+                <Typography variant="caption" fontFamily='"VT323", monospace' fontSize="0.85rem" display="block">
+                  Situs: {parcelData.address}
+                </Typography>
+              )}
+            </Box>
+          )}
+          {parcelData && parcelData.source === 'none' && (
+            <Typography variant="caption" color="text.secondary" fontFamily='"VT323", monospace' sx={{ mt: 0.5, display: 'block' }}>
+              No parcel boundary found in public GIS records
+            </Typography>
+          )}
+          <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
+            {ranch.lat.toFixed(6)}, {ranch.lng.toFixed(6)}
+          </Typography>
+        </CardContent>
+      </Card>
+
+      <Card sx={{ mb: 3 }}>
+        <CardContent>
+          <Typography variant="h5" gutterBottom color="secondary">
+            Water Report
+          </Typography>
+          <Divider sx={{ my: 1 }} />
+          
+          <Box sx={{ my: 2 }}>
+            <Typography variant="overline" color="text.secondary">Water Rights</Typography>
+            <Typography variant="body1" fontWeight="500" data-testid="text-water-rights">{ranch.waterRights}</Typography>
+          </Box>
+
+          <Paper elevation={0} sx={{ p: 2, backgroundColor: '#a5b5a5', border: '1px solid #404040', mb: 2 }}>
+            <Typography variant="subtitle2" gutterBottom fontFamily='"VT323", monospace' fontSize="1.2rem">
+              USGS NWIS GROUNDWATER DATA
+            </Typography>
+            <Typography variant="caption" display="block" color="text.secondary" mb={1}>
+              Source: USGS National Water Information System | Radius: 5 miles
+            </Typography>
+
+            {gwLoading ? (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 2 }}>
+                <CircularProgress size={16} />
+                <Typography variant="body2" fontFamily='"VT323", monospace'>Querying USGS water services...</Typography>
+              </Box>
+            ) : groundwaterData ? (
+              <>
+                <Box sx={{ display: 'flex', gap: 1, mb: 2, flexWrap: 'wrap' }}>
+                  <Chip 
+                    icon={<WaterDropIcon />}
+                    label={`${groundwaterData.totalSites} monitoring wells found`}
+                    size="small"
+                    variant="outlined"
+                    data-testid="chip-well-count"
+                    sx={{ fontFamily: '"VT323", monospace' }}
+                  />
+                </Box>
+
+                <Grid container spacing={1} sx={{ mb: 2 }}>
+                  <Grid size={{ xs: 6 }}>
+                    <Typography variant="caption">Avg Static Water Level</Typography>
                     <Typography variant="h6" fontFamily='"VT323", monospace' data-testid="text-static-level">
-                      {Math.floor(ranch.lat * 3 + 50)} ft
+                      {avgStaticLevel !== null ? `${avgStaticLevel.toFixed(1)} ft` : 'N/A'}
                     </Typography>
                   </Grid>
-                  <Grid item xs={6}>
-                    <Typography variant="caption">Avg Total Depth</Typography>
+                  <Grid size={{ xs: 6 }}>
+                    <Typography variant="caption">Avg Well Depth</Typography>
                     <Typography variant="h6" fontFamily='"VT323", monospace' data-testid="text-total-depth">
-                      {Math.floor(ranch.lng * -2 + 100)} ft
+                      {avgWellDepth !== null && !isNaN(avgWellDepth) ? `${avgWellDepth.toFixed(0)} ft` : 'N/A'}
                     </Typography>
                   </Grid>
                 </Grid>
-              </Paper>
 
-            </CardContent>
-          </Card>
+                {groundwaterData.wells.length > 0 && (
+                  <Box sx={{ maxHeight: 200, overflowY: 'auto', border: '1px solid #808080', backgroundColor: '#c3c7cb' }}>
+                    <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.75rem', fontFamily: '"VT323", monospace' }}>
+                      <thead>
+                        <tr>
+                          <Box component="th" sx={{ p: 0.5, borderBottom: '1px solid #808080', textAlign: 'left' }}>Site</Box>
+                          <Box component="th" sx={{ p: 0.5, borderBottom: '1px solid #808080', textAlign: 'left' }}>Name</Box>
+                          <Box component="th" sx={{ p: 0.5, borderBottom: '1px solid #808080', textAlign: 'right' }}>Depth (ft)</Box>
+                          <Box component="th" sx={{ p: 0.5, borderBottom: '1px solid #808080', textAlign: 'right' }}>Last Level</Box>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {groundwaterData.wells.slice(0, 10).map((well, idx) => {
+                          const lastMeasurement = well.measurements[well.measurements.length - 1];
+                          return (
+                            <tr key={idx}>
+                              <Box component="td" sx={{ p: 0.5, borderBottom: '1px solid #ccc' }} data-testid={`text-well-site-${idx}`}>
+                                {well.siteCode}
+                              </Box>
+                              <Box component="td" sx={{ p: 0.5, borderBottom: '1px solid #ccc', maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {well.siteName}
+                              </Box>
+                              <Box component="td" sx={{ p: 0.5, borderBottom: '1px solid #ccc', textAlign: 'right' }}>
+                                {well.wellDepth ? `${well.wellDepth}` : '-'}
+                              </Box>
+                              <Box component="td" sx={{ p: 0.5, borderBottom: '1px solid #ccc', textAlign: 'right' }}>
+                                {lastMeasurement ? `${lastMeasurement.depthFt} ft` : '-'}
+                              </Box>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </Box>
+                  </Box>
+                )}
+
+                {groundwaterData.wells.length === 0 && (
+                  <Typography variant="body2" color="text.secondary" fontFamily='"VT323", monospace'>
+                    No USGS monitoring wells found within 5 miles.
+                  </Typography>
+                )}
+              </>
+            ) : null}
+          </Paper>
+        </CardContent>
+      </Card>
+    </>
+  );
+
+  return (
+    <Box sx={{ flexGrow: 1, p: { xs: 1, sm: 3 }, minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+      <Box sx={{ mb: { xs: 1, md: 3 } }}>
+        <Button onClick={() => setLocation('/')} sx={{ mb: 1 }} size={isMobile ? 'small' : 'medium'}>
+          &lt; Back to Region Map
+        </Button>
+        <Paper elevation={0} sx={{ p: { xs: 1, sm: 2 }, display: 'inline-block', width: '100%' }}>
+          <Typography variant={isMobile ? 'h5' : 'h3'} component="h1" color="primary">
+            {ranch.name}
+          </Typography>
+          <Typography variant={isMobile ? 'body2' : 'subtitle1'} sx={{ mt: 0.5 }}>
+            {ranch.description}
+          </Typography>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1, alignItems: 'center' }}>
+            <Typography variant="caption" color="text.secondary">
+              Contributed by: {ranch.addedBy}
+            </Typography>
+            {geoData && (
+              <Chip 
+                size="small" 
+                label={`${geoData.nearestTown}, ${geoData.county}`} 
+                variant="outlined"
+                data-testid="chip-location"
+                sx={{ fontFamily: '"VT323", monospace', fontSize: '0.8rem' }}
+              />
+            )}
+          </Box>
+        </Paper>
+      </Box>
+
+      {isMobile ? (
+        <>
+          <Paper sx={{ mb: 2, borderBottom: '2px solid #404040' }}>
+            <Tabs
+              value={mobileTab}
+              onChange={(_, v) => setMobileTab(v)}
+              variant="fullWidth"
+              data-testid="tabs-mobile"
+              sx={{
+                '& .MuiTab-root': {
+                  fontFamily: '"VT323", monospace',
+                  fontSize: '1.1rem',
+                  minHeight: 48,
+                },
+                '& .Mui-selected': {
+                  backgroundColor: 'rgba(45, 95, 46, 0.1)',
+                },
+              }}
+            >
+              <Tab icon={<TerrainIcon />} iconPosition="start" label="Ranch" data-testid="tab-ranch" />
+              <Tab icon={<WaterDropIcon />} iconPosition="start" label="Details" data-testid="tab-details" />
+            </Tabs>
+          </Paper>
+          {mobileTab === 0 && ranchTabContent}
+          {mobileTab === 1 && detailsTabContent}
+        </>
+      ) : (
+        <Grid container spacing={3}>
+          <Grid size={{ xs: 12, md: 8 }}>
+            {ranchTabContent}
+          </Grid>
+          <Grid size={{ xs: 12, md: 4 }}>
+            {detailsTabContent}
+          </Grid>
         </Grid>
-      </Grid>
+      )}
     </Box>
   );
 }
