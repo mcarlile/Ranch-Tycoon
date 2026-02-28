@@ -7,13 +7,16 @@ import {
   Button, 
   Paper,
   Divider,
-  Grid
+  Grid,
+  IconButton
 } from '@mui/material';
+import AddIcon from '@mui/icons-material/Add';
+import RemoveIcon from '@mui/icons-material/Remove';
 import { MOCK_RANCHES } from '@/lib/mockData';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, BarChart, Bar } from 'recharts';
 import { MapContainer, TileLayer, Marker, Polygon } from 'react-leaflet';
 import L from 'leaflet';
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useState, useRef } from 'react';
 
 // Fix Leaflet icon issue
 delete (L.Icon.Default.prototype as any)._getIconUrl;
@@ -54,11 +57,14 @@ function mulberry32(a: number) {
 }
 
 function IsometricMap({ ranch }: { ranch: any }) {
-  const tileSize = 8; // Even smaller for higher resolution
-  const GRID_SIZE = 80; // Doubled the grid size
-  const maxElevation = 15; // Max height for hills
+  const tileSize = 8;
+  const GRID_SIZE = 80;
   
   const [rotation, setRotation] = useState(-45);
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+  const dragStartRef = useRef({ x: 0, y: 0 });
 
   const boundaries = ranch.boundaries || [];
   
@@ -79,7 +85,6 @@ function IsometricMap({ ranch }: { ranch: any }) {
 
   // Generate grid terrain
   const grid = useMemo(() => {
-    // Generate a deterministic seed based on coords so hills are stable per property
     const seedNum = Math.floor((ranch.lat + ranch.lng) * 100000);
     const rng = mulberry32(seedNum);
 
@@ -100,34 +105,27 @@ function IsometricMap({ ranch }: { ranch: any }) {
           continue;
         }
 
-        // Extrapolate faux GIS elevation data using sine waves and the random seed
-        // We simulate hills/valleys here
         let elevation = Math.sin(x * 0.1) * Math.cos(y * 0.15) * 5 + 
                         Math.sin(x * 0.05 + y * 0.05) * 8 +
-                        (rng() * 2 - 1); // little bit of roughness
+                        (rng() * 2 - 1);
         
-        // Normalize elevation to roughly 0 - maxElevation
         elevation = Math.max(0, elevation + 8);
         
         let type = 0; // grass
         
-        // Procedural terrain features based on elevation
         if (elevation < 1.5) {
-            type = 1; // water in lowest valleys
-            elevation = 1; // flat water
+            type = 1; // water
+            elevation = 1;
         } else {
-            // Dirt roads cutting across
             const noiseRoad = Math.sin(x * 0.1 + y * 0.1);
-            if (noiseRoad > 0.9 && noiseRoad < 0.95 && type === 0) type = 3; 
-            
-            // Trees grow better mid-elevation
-            if (type === 0 && elevation > 3 && elevation < 10 && rng() > 0.9) type = 2;
+            if (noiseRoad > 0.9 && noiseRoad < 0.95 && type === 0) type = 3; // road
+            if (type === 0 && elevation > 3 && elevation < 10 && rng() > 0.9) type = 2; // tree
         }
         
         row.push({
             type,
             elevation: Math.floor(elevation),
-            baseColor: elevation > 12 ? '#5d8a5e' : (elevation > 8 ? '#497f4a' : '#3d7f3e') // Lighter grass higher up
+            baseColor: elevation > 12 ? '#5d8a5e' : (elevation > 8 ? '#497f4a' : '#3d7f3e')
         });
       }
       result.push(row);
@@ -135,109 +133,175 @@ function IsometricMap({ ranch }: { ranch: any }) {
     return result;
   }, [ranch.id, minLat, maxLat, minLng, maxLng]);
 
+  const handleWheel = (e: React.WheelEvent) => {
+    e.preventDefault();
+    const zoomDelta = e.deltaY > 0 ? -0.1 : 0.1;
+    setZoom(prev => Math.min(Math.max(0.5, prev + zoomDelta), 3));
+  };
+
+  const handleMouseDown = (e: React.MouseEvent) => {
+    setIsDragging(true);
+    dragStartRef.current = { x: e.clientX - pan.x, y: e.clientY - pan.y };
+  };
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (!isDragging) return;
+    setPan({
+      x: e.clientX - dragStartRef.current.x,
+      y: e.clientY - dragStartRef.current.y
+    });
+  };
+
+  const handleMouseUp = () => {
+    setIsDragging(false);
+  };
+
+  const resetView = () => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+    setRotation(-45);
+  };
+
   return (
-    <Box sx={{ 
-      width: '100%', 
-      height: '100%', 
-      backgroundColor: '#1a3a1a', 
-      overflow: 'hidden',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      position: 'relative',
-      backgroundImage: 'radial-gradient(#112211 1px, transparent 1px)',
-      backgroundSize: '20px 20px',
-      cursor: 'grab',
-      '&:active': { cursor: 'grabbing' }
-    }}>
+    <Box 
+      sx={{ 
+        width: '100%', 
+        height: '100%', 
+        backgroundColor: '#1a3a1a', 
+        overflow: 'hidden',
+        position: 'relative',
+        backgroundImage: 'radial-gradient(#112211 1px, transparent 1px)',
+        backgroundSize: '20px 20px',
+        cursor: isDragging ? 'grabbing' : 'grab'
+      }}
+      onWheel={handleWheel}
+      onMouseDown={handleMouseDown}
+      onMouseMove={handleMouseMove}
+      onMouseUp={handleMouseUp}
+      onMouseLeave={handleMouseUp}
+    >
       
-      {/* View controls */}
-      <Box sx={{ position: 'absolute', top: 10, right: 10, zIndex: 10, display: 'flex', gap: 1 }}>
-        <Button variant="contained" size="small" sx={{ minWidth: 0, p: 1 }} onClick={() => setRotation(r => r - 45)}>↺</Button>
-        <Button variant="contained" size="small" sx={{ minWidth: 0, p: 1 }} onClick={() => setRotation(r => r + 45)}>↻</Button>
+      {/* Controls HUD */}
+      <Box sx={{ 
+        position: 'absolute', 
+        top: 10, 
+        right: 10, 
+        zIndex: 10, 
+        display: 'flex', 
+        flexDirection: 'column',
+        gap: 1,
+        backgroundColor: 'rgba(195, 199, 203, 0.8)',
+        border: '2px solid #404040',
+        p: 1
+      }}>
+        <Typography variant="caption" fontFamily='"VT323", monospace' textAlign="center">
+          ZOOM: {Math.round(zoom * 100)}%
+        </Typography>
+        <Box sx={{ display: 'flex', gap: 1, justifyContent: 'center' }}>
+          <IconButton size="small" onClick={() => setZoom(z => Math.min(3, z + 0.2))} sx={{ backgroundColor: '#dfdfdf', border: '1px solid #404040', borderRadius: 0 }}>
+            <AddIcon fontSize="small" />
+          </IconButton>
+          <IconButton size="small" onClick={() => setZoom(z => Math.max(0.5, z - 0.2))} sx={{ backgroundColor: '#dfdfdf', border: '1px solid #404040', borderRadius: 0 }}>
+            <RemoveIcon fontSize="small" />
+          </IconButton>
+        </Box>
+        <Divider sx={{ borderColor: '#404040', my: 0.5 }} />
+        <Typography variant="caption" fontFamily='"VT323", monospace' textAlign="center">
+          ROTATE
+        </Typography>
+        <Box sx={{ display: 'flex', gap: 1, justifyContent: 'center' }}>
+          <Button variant="contained" size="small" sx={{ minWidth: 0, p: 0.5 }} onClick={() => setRotation(r => r - 45)}>↺</Button>
+          <Button variant="contained" size="small" sx={{ minWidth: 0, p: 0.5 }} onClick={() => setRotation(r => r + 45)}>↻</Button>
+        </Box>
+        <Button size="small" onClick={resetView} sx={{ mt: 1, fontSize: '0.7rem' }}>Reset View</Button>
       </Box>
 
-      {/* 3D Transform Container */}
+      {/* Panning Container */}
       <Box sx={{
-        transform: `rotateX(60deg) rotateZ(${rotation}deg)`,
-        transformStyle: 'preserve-3d',
-        width: tileSize * GRID_SIZE,
-        height: tileSize * GRID_SIZE,
-        position: 'relative',
-        transition: 'transform 0.5s ease'
+        width: '100%',
+        height: '100%',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        transform: `translate(${pan.x}px, ${pan.y}px)`
       }}>
-        {grid.map((row, y) => (
-          row.map((cell, x) => {
-            if (cell === null) return null;
+        {/* 3D Transform Container */}
+        <Box sx={{
+          transform: `scale(${zoom}) rotateX(60deg) rotateZ(${rotation}deg)`,
+          transformStyle: 'preserve-3d',
+          width: tileSize * GRID_SIZE,
+          height: tileSize * GRID_SIZE,
+          position: 'relative',
+          transition: isDragging ? 'none' : 'transform 0.3s ease'
+        }}>
+          {grid.map((row, y) => (
+            row.map((cell, x) => {
+              if (cell === null) return null;
 
-            return (
-              <Box
-                key={`${x}-${y}`}
-                sx={{
-                  position: 'absolute',
-                  width: tileSize,
-                  height: tileSize,
-                  left: x * tileSize,
-                  top: y * tileSize,
-                  backgroundColor: 
-                    cell.type === 1 ? '#4a90e2' : // water
-                    cell.type === 3 ? '#8b7355' : // dirt road
-                    cell.baseColor, // grass variant
-                  
-                  // The magic - translating Z to create hills!
-                  transform: `translateZ(${cell.elevation * 2}px)`,
-                  transformStyle: 'preserve-3d',
-                  
-                  // Only draw borders if it's a sheer cliff to save performance, 
-                  // or just rely on a subtle inner shadow for definition
-                  boxShadow: 'inset 0 0 2px rgba(0,0,0,0.3)',
-                  
-                  // Dirt walls for the sides of the hills
-                  '&::before': {
-                     content: '""',
-                     position: 'absolute',
-                     width: '100%',
-                     height: `${cell.elevation * 2 + 10}px`, // +10 to drop down below ground floor
-                     background: '#5a3d24',
-                     bottom: 0,
-                     left: 0,
-                     transformOrigin: 'bottom',
-                     transform: 'rotateX(-90deg)',
-                     display: cell.type === 1 ? 'none' : 'block' // No dirt walls on water
-                  },
-                  '&::after': {
-                     content: '""',
-                     position: 'absolute',
-                     width: `${cell.elevation * 2 + 10}px`,
-                     height: '100%',
-                     background: '#4a3018',
-                     top: 0,
-                     right: 0,
-                     transformOrigin: 'right',
-                     transform: 'rotateY(90deg)',
-                     display: cell.type === 1 ? 'none' : 'block'
-                  }
-                }}
-              >
-                {/* Tree object sticking up */}
-                {cell.type === 2 && (
-                  <Box sx={{
+              return (
+                <Box
+                  key={`${x}-${y}`}
+                  sx={{
                     position: 'absolute',
-                    width: tileSize * 0.8,
-                    height: tileSize * 2.5,
-                    backgroundColor: '#1a4314',
-                    bottom: '50%',
-                    left: '10%',
-                    transform: `rotateX(-90deg) rotateY(${-rotation}deg)`, // Billboard counter-rotation
-                    transformOrigin: 'bottom center',
-                    boxShadow: 'inset -2px 0 4px rgba(0,0,0,0.5)',
-                    transition: 'transform 0.5s ease'
-                  }} />
-                )}
-              </Box>
-            );
-          })
-        ))}
+                    width: tileSize,
+                    height: tileSize,
+                    left: x * tileSize,
+                    top: y * tileSize,
+                    backgroundColor: 
+                      cell.type === 1 ? '#4a90e2' : // water
+                      cell.type === 3 ? '#8b7355' : // dirt road
+                      cell.baseColor, // grass variant
+                    
+                    transform: `translateZ(${cell.elevation * 2}px)`,
+                    transformStyle: 'preserve-3d',
+                    boxShadow: 'inset 0 0 2px rgba(0,0,0,0.3)',
+                    
+                    '&::before': {
+                      content: '""',
+                      position: 'absolute',
+                      width: '100%',
+                      height: `${cell.elevation * 2 + 10}px`,
+                      background: '#5a3d24',
+                      bottom: 0,
+                      left: 0,
+                      transformOrigin: 'bottom',
+                      transform: 'rotateX(-90deg)',
+                      display: cell.type === 1 ? 'none' : 'block'
+                    },
+                    '&::after': {
+                      content: '""',
+                      position: 'absolute',
+                      width: `${cell.elevation * 2 + 10}px`,
+                      height: '100%',
+                      background: '#4a3018',
+                      top: 0,
+                      right: 0,
+                      transformOrigin: 'right',
+                      transform: 'rotateY(90deg)',
+                      display: cell.type === 1 ? 'none' : 'block'
+                    }
+                  }}
+                >
+                  {/* Tree */}
+                  {cell.type === 2 && (
+                    <Box sx={{
+                      position: 'absolute',
+                      width: tileSize * 0.8,
+                      height: tileSize * 2.5,
+                      backgroundColor: '#1a4314',
+                      bottom: '50%',
+                      left: '10%',
+                      transform: `rotateX(-90deg) rotateY(${-rotation}deg)`, // Billboard counter-rotation
+                      transformOrigin: 'bottom center',
+                      boxShadow: 'inset -2px 0 4px rgba(0,0,0,0.5)',
+                      transition: isDragging ? 'none' : 'transform 0.3s ease'
+                    }} />
+                  )}
+                </Box>
+              );
+            })
+          ))}
+        </Box>
       </Box>
     </Box>
   );
