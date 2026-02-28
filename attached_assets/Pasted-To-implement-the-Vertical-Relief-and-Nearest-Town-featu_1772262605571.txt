@@ -1,0 +1,44 @@
+To implement the Vertical Relief and Nearest Town features in your Replit app, paste these instructions into your Replit AI chat or developer notes:
+1. Environment & Dependencies
+Install the spatial and networking libraries:
+npm install @turf/turf axios
+
+2. The Logic: "Stochastic Elevation Sampling"
+Since no single API returns a parcel's min/max elevation, we must sample the polygon:
+ * Fetch Polygon: Use the APN to get the GeoJSON boundary from the County ArcGIS REST API.
+ * Generate Grid: Use turf.pointGrid to create a 50-meter mesh of coordinates inside that boundary.
+ * Batch Query: Ping the USGS Elevation Point Query Service (EPQS) for each coordinate.
+ * Extract Extrema: Calculate Math.max() and Math.min() to find the peak, the drainage, and the total vertical drop.
+3. Integrated TypeScript Service
+Create elevationService.ts and use this logic:
+import * as turf from '@turf/turf';
+import axios from 'axios';
+
+export async function getElevationStats(geoJson: any) {
+  const bbox = turf.bbox(geoJson);
+  const grid = turf.pointGrid(bbox, 0.05, { units: 'kilometers', mask: geoJson });
+  
+  const points = grid.features.map(f => f.geometry.coordinates);
+  const elevations = await Promise.all(points.map(async ([lng, lat]) => {
+    const res = await axios.get(`https://epqs.nationalmap.gov/v1/json?x=${lng}&y=${lat}&units=Feet&output=json`);
+    return parseFloat(res.data.value);
+  }));
+
+  return {
+    high: Math.max(...elevations),
+    low: Math.min(...elevations),
+    relief: Math.max(...elevations) - Math.min(...elevations)
+  };
+}
+
+4. Gemini Agent Instructions
+Update your Gemini prompt to ensure it provides the "Nearest Town" and "APN" for the coordinates:
+> "Analyze this listing URL. Use Google Maps Grounding to find the 'Nearest Town' (e.g., Soda Springs, CA). Extract the APN and County. Use Search Grounding to verify the current asking price and pull 5 direct image URLs (.jpg/.png)."
+> 
+5. Display Panel Mapping
+Map the results to your UI:
+ * Property: [Listing Title]
+ * Location: [Nearest Town]
+ * Vertical Relief: [High] - [Low] = [Total Drop] ft.
+ * Backcountry Grade: If Relief > 300ft and Aspect is North, flag as "High Potential."
+Would you like me to help you write the React or HTML code to render this data in a clean 'Property Insights' sidebar?

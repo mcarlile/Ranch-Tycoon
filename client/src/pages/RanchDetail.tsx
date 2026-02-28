@@ -18,7 +18,7 @@ import {
   Skeleton
 } from '@mui/material';
 import { OpenInNew as OpenInNewIcon, WaterDrop as WaterDropIcon, Terrain as TerrainIcon, SportsEsports as GamepadIcon } from '@mui/icons-material';
-import { fetchRanch, fetchPlacedItems, lookupParcel, reverseGeocode, fetchGroundwater, fetchPrecipitation } from '@/lib/api';
+import { fetchRanch, fetchPlacedItems, lookupParcel, reverseGeocode, fetchGroundwater, fetchPrecipitation, fetchElevation } from '@/lib/api';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer } from 'recharts';
 import { MapContainer, TileLayer, Marker, Polygon } from 'react-leaflet';
 import L from 'leaflet';
@@ -220,6 +220,14 @@ export default function RanchDetail() {
     retry: 1,
   });
 
+  const { data: elevationData, isLoading: elevLoading } = useQuery({
+    queryKey: ['elevation', ranch?.lat, ranch?.lng],
+    queryFn: () => fetchElevation(ranch!.lat, ranch!.lng),
+    enabled: !!ranch,
+    staleTime: Infinity,
+    retry: 1,
+  });
+
   if (ranchLoading || !ranch) {
     return (
       <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
@@ -382,6 +390,35 @@ export default function RanchDetail() {
                 <Box sx={{ my: 2 }}>
                   <Typography variant="overline" color="text.secondary">Postal Code</Typography>
                   <Typography variant="body1" fontFamily='"VT323", monospace' data-testid="text-postcode">{geoData.postcode}</Typography>
+                </Box>
+              )}
+            </>
+          ) : null}
+
+          <Divider sx={{ my: 2 }} />
+
+          {elevLoading ? (
+            <Box sx={{ my: 2 }}>
+              <Skeleton variant="text" width="40%" />
+              <Skeleton variant="text" width="60%" />
+            </Box>
+          ) : elevationData && elevationData.elevationFt > 0 ? (
+            <>
+              <Box sx={{ my: 2 }}>
+                <Typography variant="overline" color="text.secondary">Elevation</Typography>
+                <Typography variant="h5" fontFamily='"VT323", monospace' data-testid="text-elevation">
+                  {elevationData.elevationFt.toLocaleString()} ft
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  ({elevationData.elevationM.toLocaleString()} m) · Source: {elevationData.source}
+                </Typography>
+              </Box>
+              {ranch.drivingDistance && (
+                <Box sx={{ my: 2 }}>
+                  <Typography variant="overline" color="text.secondary">Driving Distance</Typography>
+                  <Typography variant="h6" fontFamily='"VT323", monospace' data-testid="text-driving-distance">
+                    {ranch.drivingDistance}
+                  </Typography>
                 </Box>
               )}
             </>

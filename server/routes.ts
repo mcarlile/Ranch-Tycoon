@@ -6,6 +6,7 @@ import { lookupParcelBoundary } from "./parcelLookup";
 import { reverseGeocode } from "./geoLookup";
 import { fetchGroundwaterData, fetchHistoricPrecipitation } from "./waterData";
 import { extractListingData, validateListingUrl } from "./listingExtractor";
+import { lookupElevation } from "./elevationLookup";
 import { z } from "zod";
 
 export async function registerRoutes(
@@ -91,6 +92,20 @@ export async function registerRoutes(
       return res.json(result);
     } catch (err: any) {
       return res.status(500).json({ message: err.message || "Precipitation lookup failed" });
+    }
+  });
+
+  app.get("/api/elevation", async (req, res) => {
+    const lat = parseFloat(req.query.lat as string);
+    const lng = parseFloat(req.query.lng as string);
+    if (isNaN(lat) || isNaN(lng)) {
+      return res.status(400).json({ message: "lat and lng query params required" });
+    }
+    try {
+      const result = await lookupElevation(lat, lng);
+      return res.json(result);
+    } catch (err: any) {
+      return res.status(500).json({ message: err.message || "Elevation lookup failed" });
     }
   });
 

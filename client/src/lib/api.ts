@@ -132,6 +132,14 @@ export async function fetchGroundwater(lat: number, lng: number, radius: number 
   return fetchJson(`/api/water/groundwater?lat=${lat}&lng=${lng}&radius=${radius}`);
 }
 
+export async function fetchElevation(lat: number, lng: number): Promise<{
+  elevationFt: number;
+  elevationM: number;
+  source: string;
+}> {
+  return fetchJson(`/api/elevation?lat=${lat}&lng=${lng}`);
+}
+
 export async function fetchPrecipitation(lat: number, lng: number, years: number = 30): Promise<{
   year: number;
   inches: number;

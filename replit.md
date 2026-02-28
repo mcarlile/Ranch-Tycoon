@@ -49,14 +49,16 @@ A collaborative web app where users build virtual ranches. Users can browse, cre
 - `GET /api/geo/reverse?lat=&lng=` - reverse geocode for location metadata (OSM Nominatim)
 - `GET /api/water/groundwater?lat=&lng=&radius=` - USGS NWIS groundwater well data
 - `GET /api/water/precipitation?lat=&lng=&years=` - Open-Meteo historical precipitation
+- `GET /api/elevation?lat=&lng=` - elevation lookup (Open-Meteo → OpenTopoData → Gemini fallback)
 
 ## External Data Sources (all free, no API keys)
 
 1. **BLM PLSS** - parcel/section boundaries (gis.blm.gov)
 2. **Census TIGERweb** - census tract boundaries (tigerweb.geo.census.gov)
 3. **OSM Nominatim** - reverse geocoding (nominatim.openstreetmap.org)
-4. **Open-Meteo** - historical weather/precipitation (archive-api.open-meteo.com)
+4. **Open-Meteo** - historical weather/precipitation + elevation (archive-api.open-meteo.com, api.open-meteo.com)
 5. **USGS NWIS** - groundwater well monitoring (waterservices.usgs.gov)
+6. **OpenTopoData** - USGS NED 10m elevation fallback (api.opentopodata.org)
 
 ## Gemini AI Integration (requires GEMINI_API_KEY)
 

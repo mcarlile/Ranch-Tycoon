@@ -1,0 +1,62 @@
+Remove the image from the card since we can not reliably get it. I want to use Gemini to make sure we get nearest town even if we have to reverse look it up.
+
+I also want Gemini to look at the parcels boundaries and find the highest and lowest point on the parcel and display this in the details panel. 
+
+To build the vertical relief feature in your Replit app, you'll need to coordinate a few specialized tools. Since you are dealing with Soda Springs (high alpine terrain), accuracy is key for evaluating that "steep backcountry" requirement.
+Here are the step-by-step instructions you can paste into your Replit chat or use as a developer roadmap:
+1. Install the "Spatial Intelligence" Stack
+First, tell Replit to install these two libraries. One handles the geometry (finding points inside the land's borders), and the other handles the API requests.
+
+npm install @turf/turf axios
+
+2. The Strategy: "The Stochastic Sampling Loop"
+You can't just ask for "elevation" for a whole parcel; you have to sample it. Tell Replit to implement the following logic:
+1. Input: Use the GeoJSON Polygon retrieved from the County GIS (Nevada/Plumas).
+2. Grid Generation: Use turf.pointGrid to create a mesh of points spaced 50 meters apart within that polygon.
+3. Elevation Query: Iterate through those points and ping the USGS Elevation Point Query Service (EPQS). It’s free, doesn't require an API key for low-volume personal use, and is highly accurate for US terrain.
+4. Extrema Extraction: Identify the Math.max() and Math.min() from the returned array.
+3. The TypeScript Implementation
+Paste this code into a new file (e.g., elevationService.ts) in your Replit project:
+
+import * as turf from '@turf/turf';
+import axios from 'axios';
+
+export async function getParcelElevationStats(geoJsonPolygon: any) {
+  // 1. Calculate the Bounding Box of the parcel
+  const bbox = turf.bbox(geoJsonPolygon);
+  
+  // 2. Generate a grid of points every 0.05km (50m) inside the polygon
+  const options = { units: 'kilometers' as turf.Units, mask: geoJsonPolygon };
+  const grid = turf.pointGrid(bbox, 0.05, options);
+
+  const elevationResults: number[] = [];
+
+  // 3. Query USGS for each point in the grid
+  for (const feature of grid.features) {
+    const [lng, lat] = feature.geometry.coordinates;
+    try {
+      // USGS Free Elevation API
+      const url = `https://epqs.nationalmap.gov/v1/json?x=${lng}&y=${lat}&units=Feet&output=json`;
+      const response = await axios.get(url);
+      const elev = parseFloat(response.data.value);
+      if (!isNaN(elev)) elevationResults.push(elev);
+    } catch (e) {
+      console.error("USGS Query Failed for point", [lat, lng]);
+    }
+  }
+
+  // 4. Return the stats for your Details Panel
+  return {
+    highestPoint: Math.max(...elevationResults),
+    lowestPoint: Math.min(...elevationResults),
+    verticalDrop: Math.max(...elevationResults) - Math.min(...elevationResults),
+    sampleCount: elevationResults.length
+  };
+}
+
+4. Integration with Gemini
+Update your main Replit logic to trigger this after Gemini finds the parcel:
+• Gemini: Finds the APN and County.
+• Your App: Fetches the Polygon from the County GIS.
+• Your App: Runs getParcelElevationStats(polygon).
+• Result: Your UI displays: "Vertical Relief: 430 ft (High: 7,240 ft / Low: 6,810 ft)".
