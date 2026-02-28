@@ -12,7 +12,8 @@ A collaborative web app where users build virtual ranches. Users can browse, cre
 ## Key Features
 
 - Homepage with ranch cards + interactive Leaflet map
-- Sort/filter by price, acreage, contributor
+- Collapsible filter/sort accordion (price, acreage, contributor)
+- Delete ranch with confirmation dialog (cascades to placed items)
 - Create ranch dialog with MLS listing link
 - Mobile-responsive detail page with tab bar (Ranch / Details)
 - Ranch detail page with:
@@ -38,6 +39,7 @@ A collaborative web app where users build virtual ranches. Users can browse, cre
 - `GET /api/ranches` - list all ranches
 - `GET /api/ranches/:id` - get single ranch
 - `POST /api/ranches` - create ranch
+- `DELETE /api/ranches/:id` - delete ranch (cascades to placed items)
 - `GET /api/ranches/:id/items` - get placed items for ranch
 - `POST /api/ranches/:id/items` - place item on ranch
 - `DELETE /api/ranches/:id/items` - remove item from ranch

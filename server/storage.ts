@@ -6,6 +6,7 @@ export interface IStorage {
   getRanches(): Promise<Ranch[]>;
   getRanch(id: number): Promise<Ranch | undefined>;
   createRanch(ranch: InsertRanch): Promise<Ranch>;
+  deleteRanch(id: number): Promise<void>;
   getPlacedItems(ranchId: number): Promise<PlacedItem[]>;
   setPlacedItem(item: InsertPlacedItem): Promise<PlacedItem>;
   removePlacedItem(ranchId: number, tileX: number, tileY: number): Promise<void>;
@@ -24,6 +25,11 @@ export class DatabaseStorage implements IStorage {
   async createRanch(ranch: InsertRanch): Promise<Ranch> {
     const [created] = await db.insert(ranches).values(ranch).returning();
     return created;
+  }
+
+  async deleteRanch(id: number): Promise<void> {
+    await db.delete(placedItems).where(eq(placedItems.ranchId, id));
+    await db.delete(ranches).where(eq(ranches.id, id));
   }
 
   async getPlacedItems(ranchId: number): Promise<PlacedItem[]> {

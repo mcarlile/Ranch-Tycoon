@@ -42,6 +42,10 @@ export async function createRanch(data: {
   return ranch;
 }
 
+export async function deleteRanch(id: number): Promise<void> {
+  return fetchJson(`/api/ranches/${id}`, { method: "DELETE" });
+}
+
 export async function fetchPlacedItems(ranchId: number): Promise<PlacedItem[]> {
   return fetchJson(`/api/ranches/${ranchId}/items`);
 }

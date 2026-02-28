@@ -100,6 +100,17 @@ export async function registerRoutes(
     res.status(201).json(ranch);
   });
 
+  app.delete("/api/ranches/:id", async (req, res) => {
+    const id = parseInt(req.params.id);
+    if (isNaN(id)) return res.status(400).json({ message: "Invalid ID" });
+
+    const ranch = await storage.getRanch(id);
+    if (!ranch) return res.status(404).json({ message: "Ranch not found" });
+
+    await storage.deleteRanch(id);
+    res.status(204).send();
+  });
+
   app.get("/api/ranches/:id/items", async (req, res) => {
     const ranchId = parseInt(req.params.id);
     if (isNaN(ranchId)) return res.status(400).json({ message: "Invalid ID" });

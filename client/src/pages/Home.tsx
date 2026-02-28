@@ -19,11 +19,16 @@ import {
   FormControl,
   InputLabel,
   Tooltip,
-  CircularProgress
+  CircularProgress,
+  Accordion,
+  AccordionSummary,
+  AccordionDetails,
+  IconButton,
 } from '@mui/material';
+import { ExpandMore as ExpandMoreIcon, Delete as DeleteIcon } from '@mui/icons-material';
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
 import L from 'leaflet';
-import { fetchRanches, createRanch } from '@/lib/api';
+import { fetchRanches, createRanch, deleteRanch } from '@/lib/api';
 import { queryClient } from '@/lib/queryClient';
 import type { Ranch } from '@shared/schema';
 
@@ -37,6 +42,7 @@ L.Icon.Default.mergeOptions({
 export default function Home() {
   const [, setLocation] = useLocation();
   const [openDialog, setOpenDialog] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState<Ranch | null>(null);
   const [newRanch, setNewRanch] = useState({ name: '', description: '', link: '', addedBy: '' });
   
   const [sortBy, setSortBy] = useState('price-desc');
@@ -53,6 +59,14 @@ export default function Home() {
       queryClient.invalidateQueries({ queryKey: ['ranches'] });
       setOpenDialog(false);
       setNewRanch({ name: '', description: '', link: '', addedBy: '' });
+    }
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: number) => deleteRanch(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['ranches'] });
+      setDeleteConfirm(null);
     }
   });
 
@@ -117,41 +131,67 @@ export default function Home() {
         </Button>
       </Box>
 
-      <Box sx={{ display: 'flex', gap: 2, mb: 2 }}>
-        <Paper sx={{ p: 1, display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
-          <FormControl size="small" sx={{ minWidth: 150 }}>
-            <InputLabel>Sort By</InputLabel>
-            <Select
-              data-testid="select-sort"
-              value={sortBy}
-              label="Sort By"
-              onChange={(e) => setSortBy(e.target.value)}
-              sx={{ backgroundColor: '#fff' }}
-            >
-              <MenuItem value="price-desc">Price (High to Low)</MenuItem>
-              <MenuItem value="price-asc">Price (Low to High)</MenuItem>
-              <MenuItem value="acres-desc">Acreage (High to Low)</MenuItem>
-              <MenuItem value="acres-asc">Acreage (Low to High)</MenuItem>
-            </Select>
-          </FormControl>
-          
-          <FormControl size="small" sx={{ minWidth: 150 }}>
-            <InputLabel>Contributor</InputLabel>
-            <Select
-              data-testid="select-contributor"
-              value={filterByContributor}
-              label="Contributor"
-              onChange={(e) => setFilterByContributor(e.target.value)}
-              sx={{ backgroundColor: '#fff' }}
-            >
-              <MenuItem value="all">All Contributors</MenuItem>
-              {contributors.map(c => (
-                <MenuItem key={c} value={c}>{c}</MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-        </Paper>
-      </Box>
+      <Accordion
+        defaultExpanded={false}
+        disableGutters
+        sx={{
+          mb: 2,
+          backgroundColor: '#c3c7cb',
+          border: '2px solid',
+          borderColor: '#dfdfdf #404040 #404040 #dfdfdf',
+          '&:before': { display: 'none' },
+          boxShadow: 'none',
+        }}
+      >
+        <AccordionSummary
+          expandIcon={<ExpandMoreIcon />}
+          sx={{
+            minHeight: 36,
+            '& .MuiAccordionSummary-content': { my: 0.5 },
+            backgroundColor: '#c3c7cb',
+          }}
+          data-testid="button-toggle-filters"
+        >
+          <Typography fontFamily='"VT323", monospace' fontSize="1.1rem">
+            FILTERS & SORTING
+          </Typography>
+        </AccordionSummary>
+        <AccordionDetails sx={{ pt: 0, pb: 1, px: 1 }}>
+          <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
+            <FormControl size="small" sx={{ minWidth: 150 }}>
+              <InputLabel>Sort By</InputLabel>
+              <Select
+                data-testid="select-sort"
+                value={sortBy}
+                label="Sort By"
+                onChange={(e) => setSortBy(e.target.value)}
+                sx={{ backgroundColor: '#fff' }}
+              >
+                <MenuItem value="price-desc">Price (High to Low)</MenuItem>
+                <MenuItem value="price-asc">Price (Low to High)</MenuItem>
+                <MenuItem value="acres-desc">Acreage (High to Low)</MenuItem>
+                <MenuItem value="acres-asc">Acreage (Low to High)</MenuItem>
+              </Select>
+            </FormControl>
+            
+            <FormControl size="small" sx={{ minWidth: 150 }}>
+              <InputLabel>Contributor</InputLabel>
+              <Select
+                data-testid="select-contributor"
+                value={filterByContributor}
+                label="Contributor"
+                onChange={(e) => setFilterByContributor(e.target.value)}
+                sx={{ backgroundColor: '#fff' }}
+              >
+                <MenuItem value="all">All Contributors</MenuItem>
+                {contributors.map(c => (
+                  <MenuItem key={c} value={c}>{c}</MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          </Box>
+        </AccordionDetails>
+      </Accordion>
 
       <Box sx={{ display: 'flex', flexGrow: 1, gap: 2, flexDirection: { xs: 'column', md: 'row' }, minHeight: 0 }}>
         <Box sx={{ 
@@ -197,7 +237,8 @@ export default function Home() {
                   display: 'flex',
                   flexDirection: 'row',
                   height: '80px',
-                  mb: 0
+                  mb: 0,
+                  position: 'relative',
                 }}
                 onClick={() => setLocation(`/ranch/${ranch.id}`)}
               >
@@ -218,6 +259,19 @@ export default function Home() {
                     By {ranch.addedBy}
                   </Typography>
                 </CardContent>
+                <IconButton
+                  data-testid={`button-delete-ranch-${ranch.id}`}
+                  size="small"
+                  onClick={(e) => { e.stopPropagation(); setDeleteConfirm(ranch); }}
+                  sx={{ 
+                    position: 'absolute', top: 4, right: 4,
+                    color: '#888', opacity: 0.5,
+                    '&:hover': { color: '#c00', opacity: 1, backgroundColor: 'rgba(255,0,0,0.08)' },
+                    width: 24, height: 24,
+                  }}
+                >
+                  <DeleteIcon sx={{ fontSize: 16 }} />
+                </IconButton>
               </Card>
             </Tooltip>
           ))}
@@ -309,6 +363,27 @@ export default function Home() {
           <Button onClick={() => setOpenDialog(false)}>Cancel</Button>
           <Button data-testid="button-submit-ranch" onClick={handleCreate} variant="contained" color="primary" disabled={createMutation.isPending}>
             {createMutation.isPending ? 'Building...' : 'Construct'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={!!deleteConfirm} onClose={() => setDeleteConfirm(null)} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ fontFamily: '"VT323", monospace', fontSize: '1.5rem' }}>Demolish Ranch?</DialogTitle>
+        <DialogContent>
+          <Typography>
+            Are you sure you want to permanently delete <strong>{deleteConfirm?.name}</strong>? This will remove the ranch and all placed buildings.
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ p: 2 }}>
+          <Button onClick={() => setDeleteConfirm(null)} data-testid="button-cancel-delete">Cancel</Button>
+          <Button
+            data-testid="button-confirm-delete"
+            onClick={() => deleteConfirm && deleteMutation.mutate(deleteConfirm.id)}
+            variant="contained"
+            color="error"
+            disabled={deleteMutation.isPending}
+          >
+            {deleteMutation.isPending ? 'Demolishing...' : 'Demolish'}
           </Button>
         </DialogActions>
       </Dialog>
