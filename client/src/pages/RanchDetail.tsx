@@ -524,7 +524,6 @@ export default function RanchDetail() {
           </Typography>
         </Paper>
       </Box>
-
       <Grid container spacing={3}>
         <Grid item xs={12} md={8}>
           <Paper sx={{ height: '600px', p: 0.5, mb: 3, display: 'flex', flexDirection: 'column' }}>
@@ -604,9 +603,7 @@ export default function RanchDetail() {
 
           <Card sx={{ mb: 3 }}>
             <CardContent sx={{ p: 1, '&:last-child': { pb: 1 } }}>
-              <Typography variant="subtitle2" gutterBottom fontFamily='"VT323", monospace' fontSize="1.2rem">
-                SATELLITE LOCATION
-              </Typography>
+              <Typography variant="subtitle2" gutterBottom fontFamily='"VT323", monospace' fontSize="1.2rem">LOCATION</Typography>
               <Box sx={{ height: '200px', width: '100%', border: '2px solid #404040' }}>
                 <MapContainer 
                   center={[ranch.lat, ranch.lng]} 
