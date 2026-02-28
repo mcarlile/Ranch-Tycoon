@@ -455,7 +455,7 @@ export default function RanchDetail() {
 
           {ranch.drivingDistance && (
             <Box sx={{ my: 2 }}>
-              <Typography variant="overline" color="text.secondary">Driving Distance</Typography>
+              <Typography variant="overline" color="text.secondary">Closest International Airport</Typography>
               <Typography variant="h6" fontFamily='"VT323", monospace' data-testid="text-driving-distance">
                 {ranch.drivingDistance}
               </Typography>

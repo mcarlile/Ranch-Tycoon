@@ -25,8 +25,9 @@ import {
   IconButton,
 } from '@mui/material';
 import { ExpandMore as ExpandMoreIcon, Delete as DeleteIcon } from '@mui/icons-material';
-import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
+import { useEffect } from 'react';
 import { fetchRanches, createRanch, deleteRanch, extractListing } from '@/lib/api';
 import { queryClient } from '@/lib/queryClient';
 import type { Ranch } from '@shared/schema';
@@ -37,6 +38,20 @@ L.Icon.Default.mergeOptions({
   iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png',
   shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
 });
+
+function FitAllMarkers({ ranches }: { ranches: Ranch[] }) {
+  const map = useMap();
+  useEffect(() => {
+    if (ranches.length === 0) return;
+    if (ranches.length === 1) {
+      map.setView([ranches[0].lat, ranches[0].lng], 10);
+      return;
+    }
+    const bounds = L.latLngBounds(ranches.map(r => L.latLng(r.lat, r.lng)));
+    map.fitBounds(bounds, { padding: [40, 40], maxZoom: 12 });
+  }, [map, ranches]);
+  return null;
+}
 
 export default function Home() {
   const [, setLocation] = useLocation();
@@ -303,7 +318,7 @@ export default function Home() {
                   )}
                   {ranch.elevation && (
                     <Typography variant="caption" sx={{ display: 'block', fontSize: '0.6rem', color: '#888', lineHeight: 1.2 }}>
-                      {ranch.elevation}{ranch.drivingDistance ? ` · ${ranch.drivingDistance}` : ''}
+                      {ranch.elevation}{ranch.drivingDistance ? ` · Closest intl. airport: ${ranch.drivingDistance}` : ''}
                     </Typography>
                   )}
                   <Typography variant="caption" sx={{ fontSize: '0.65rem', color: '#2d5f2e', fontWeight: 'bold' }}>
@@ -332,13 +347,14 @@ export default function Home() {
           <Paper sx={{ height: '100%', p: 0.5 }}>
             <MapContainer 
               center={[39.7392, -104.9903]} 
-              zoom={7} 
+              zoom={5} 
               style={{ height: '100%', width: '100%', border: '2px solid #404040' }}
             >
               <TileLayer
                 attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
                 url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
               />
+              <FitAllMarkers ranches={displayedRanches} />
               {displayedRanches.map(ranch => (
                 <Marker key={ranch.id} position={[ranch.lat, ranch.lng]}>
                   <Popup>
