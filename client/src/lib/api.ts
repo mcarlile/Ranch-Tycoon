@@ -88,6 +88,7 @@ export async function removeItem(ranchId: number, tileX: number, tileY: number):
 export async function lookupParcel(lat: number, lng: number): Promise<{
   boundaries: number[][];
   source: string;
+  sourceUrl?: string;
   parcelId?: string;
   owner?: string;
   address?: string;

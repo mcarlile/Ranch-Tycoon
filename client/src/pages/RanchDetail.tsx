@@ -455,10 +455,34 @@ export default function RanchDetail() {
             </Box>
           )}
           {parcelData && parcelData.source !== 'none' && (
-            <Box sx={{ mt: 1, p: 0.5, backgroundColor: '#a5b5a5', border: '1px solid #808080' }}>
-              <Typography variant="caption" fontFamily='"VT323", monospace' fontSize="0.85rem" display="block" data-testid="text-parcel-source">
-                GIS Source: {parcelData.source}
-              </Typography>
+            <Box sx={{ mt: 1, p: 1, backgroundColor: '#a5b5a5', border: '1px solid #808080' }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                <Typography variant="caption" fontFamily='"VT323", monospace' fontSize="0.85rem" data-testid="text-parcel-source">
+                  GIS Source: {parcelData.source}
+                </Typography>
+                {parcelData.sourceUrl && (
+                  <Button
+                    data-testid="link-parcel-source"
+                    component="a"
+                    href={parcelData.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    size="small"
+                    variant="text"
+                    sx={{ 
+                      minWidth: 0, 
+                      p: '0 4px', 
+                      fontFamily: '"VT323", monospace', 
+                      fontSize: '0.8rem',
+                      textTransform: 'none',
+                      lineHeight: 1.2,
+                    }}
+                    endIcon={<OpenInNewIcon sx={{ fontSize: '0.75rem !important' }} />}
+                  >
+                    View Service
+                  </Button>
+                )}
+              </Box>
               {parcelData.parcelId && (
                 <Typography variant="caption" fontFamily='"VT323", monospace' fontSize="0.85rem" display="block" data-testid="text-parcel-id">
                   Parcel ID: {parcelData.parcelId}

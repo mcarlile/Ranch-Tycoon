@@ -4,6 +4,7 @@ import { reverseGeocode } from "./geoLookup";
 interface ParcelResult {
   boundaries: number[][];
   source: string;
+  sourceUrl?: string;
   parcelId?: string;
   owner?: string;
   address?: string;
@@ -56,6 +57,7 @@ async function queryBLM_PLSS_Section(lat: number, lng: number): Promise<ParcelRe
   return {
     boundaries,
     source: "BLM PLSS - Section",
+    sourceUrl: "https://gis.blm.gov/arcgis/rest/services/Cadastral/BLM_Natl_PLSS_CadNSDI/MapServer/2",
     parcelId: attrs.PLSSID || undefined,
     address: attrs.FRSTDIVLAB ? `Section ${attrs.FRSTDIVNO || attrs.FRSTDIVLAB}` : undefined,
   };
@@ -84,6 +86,7 @@ async function queryBLM_PLSS_Intersected(lat: number, lng: number): Promise<Parc
   return {
     boundaries,
     source: "BLM PLSS - Quarter Section",
+    sourceUrl: "https://gis.blm.gov/arcgis/rest/services/Cadastral/BLM_Natl_PLSS_CadNSDI/MapServer/3",
     parcelId: attrs.SECDIVID || attrs.PLSSID || undefined,
     address: attrs.SECDIVLAB || (attrs.TWNSHPLAB ? `${attrs.TWNSHPLAB} Sec ${attrs.FRSTDIVNO}` : undefined),
   };
@@ -110,6 +113,7 @@ async function queryCensusTract(lat: number, lng: number): Promise<ParcelResult 
   return {
     boundaries,
     source: "Census TIGERweb - Tract",
+    sourceUrl: "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/tigerWMS_ACS2023/MapServer/8",
     parcelId: attrs.GEOID || undefined,
     address: attrs.NAME || undefined,
   };
@@ -136,6 +140,7 @@ async function queryGenericArcGIS(serviceUrl: string, serviceName: string, lat: 
   return {
     boundaries,
     source: serviceName,
+    sourceUrl: serviceUrl.replace(/\/query$/, ''),
     parcelId: attrs.PARCEL_ID || attrs.ParcelID || attrs.PIN || attrs.APN || attrs.PARCELID || attrs.PARCEL || undefined,
     owner: attrs.OWNER || attrs.OwnerName || attrs.OWNER_NAME || attrs.Owner || undefined,
     address: attrs.ADDRESS || attrs.SITUS || attrs.SitusAddress || attrs.ADDR || attrs.FULL_ADDRESS || undefined,
