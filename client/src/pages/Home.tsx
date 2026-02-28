@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useLocation } from 'wouter';
 import { 
   Box, 
-  Grid, 
   Card, 
   CardContent, 
   CardMedia, 
@@ -55,10 +54,10 @@ export default function Home() {
   };
 
   return (
-    <Box sx={{ flexGrow: 1, p: 3, height: '100vh', display: 'flex', flexDirection: 'column' }}>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-        <Paper elevation={0} sx={{ p: 2, display: 'inline-block' }}>
-          <Typography variant="h3" component="h1" color="primary">
+    <Box sx={{ flexGrow: 1, p: { xs: 1, sm: 3 }, height: '100vh', display: 'flex', flexDirection: 'column' }}>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+        <Paper elevation={0} sx={{ p: 1, display: 'inline-block' }}>
+          <Typography variant="h4" component="h1" color="primary">
             Ranch Tycoon
           </Typography>
         </Paper>
@@ -67,39 +66,52 @@ export default function Home() {
         </Button>
       </Box>
 
-      <Grid container spacing={3} sx={{ flexGrow: 1, minHeight: 0 }}>
+      <Box sx={{ display: 'flex', flexGrow: 1, gap: 2, flexDirection: { xs: 'column', md: 'row' }, minHeight: 0 }}>
         {/* Left Column: List */}
-        <Grid item xs={12} md={4} sx={{ height: '100%', overflowY: 'auto' }}>
+        <Box sx={{ 
+          width: { xs: '100%', md: '300px' }, 
+          flexShrink: 0, 
+          overflowY: 'auto',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 1.5,
+          pr: 1
+        }}>
           {ranches.map((ranch) => (
             <Card 
               key={ranch.id} 
-              sx={{ cursor: 'pointer' }}
+              sx={{ 
+                cursor: 'pointer',
+                display: 'flex',
+                flexDirection: 'row',
+                height: '80px',
+                mb: 0
+              }}
               onClick={() => setLocation(`/ranch/${ranch.id}`)}
             >
               <CardMedia
                 component="img"
-                height="140"
                 image={ranch.image}
                 alt={ranch.name}
-                sx={{ borderBottom: '2px solid #404040' }}
+                sx={{ width: 80, borderRight: '2px solid #404040' }}
               />
-              <CardContent>
-                <Typography gutterBottom variant="h5" component="div">
+              <CardContent sx={{ p: 1, '&:last-child': { pb: 1 }, flexGrow: 1, overflow: 'hidden' }}>
+                <Typography variant="subtitle2" component="div" noWrap sx={{ fontFamily: '"VT323", monospace', fontSize: '1.2rem', lineHeight: 1 }}>
                   {ranch.name}
                 </Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                  {ranch.description}
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontSize: '0.7rem', mt: 0.5, lineHeight: 1.2 }}>
+                  {ranch.price}
                 </Typography>
-                <Typography variant="subtitle2" fontWeight="bold">
-                  {ranch.price} • {ranch.acres} Acres
+                <Typography variant="caption" fontWeight="bold" sx={{ fontSize: '0.7rem' }}>
+                  {ranch.acres} AC
                 </Typography>
               </CardContent>
             </Card>
           ))}
-        </Grid>
+        </Box>
 
         {/* Right Column: Map */}
-        <Grid item xs={12} md={8} sx={{ height: '100%' }}>
+        <Box sx={{ flexGrow: 1, height: { xs: '400px', md: '100%' } }}>
           <Paper sx={{ height: '100%', p: 0.5 }}>
             <MapContainer 
               center={[39.7392, -104.9903]} 
@@ -132,8 +144,8 @@ export default function Home() {
               ))}
             </MapContainer>
           </Paper>
-        </Grid>
-      </Grid>
+        </Box>
+      </Box>
 
       {/* Create Dialog */}
       <Dialog open={openDialog} onClose={() => setOpenDialog(false)} maxWidth="sm" fullWidth>
