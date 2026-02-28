@@ -7,11 +7,13 @@ import { theme } from "./theme";
 import NotFound from "@/pages/not-found";
 import Home from "@/pages/Home";
 import RanchDetail from "@/pages/RanchDetail";
+import TycoonMode from "@/pages/TycoonMode";
 
 function Router() {
   return (
     <Switch>
       <Route path="/" component={Home} />
+      <Route path="/ranch/:id/tycoon" component={TycoonMode} />
       <Route path="/ranch/:id" component={RanchDetail} />
       <Route component={NotFound} />
     </Switch>

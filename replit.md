@@ -16,10 +16,14 @@ A collaborative web app where users build virtual ranches. Users can browse, cre
 - Create ranch dialog with MLS listing link
 - Mobile-responsive detail page with tab bar (Ranch / Details)
 - Ranch detail page with:
-  - CSS-based isometric 3D terrain (80x80 grid, ray-cast parcel boundaries)
+  - Static isometric 3D terrain preview (80x80 grid, ray-cast parcel boundaries)
+  - "Enter Tycoon Mode" button overlay on preview
+  - Satellite map with parcel polygon overlay (real BLM PLSS boundaries)
+- Tycoon Mode (`/ranch/:id/tycoon`) — full-screen interactive building experience:
   - Compass, pan/zoom/rotate controls
   - Construction toolbox (houses, roads, eraser) - persisted to DB
-  - Satellite map with parcel polygon overlay (real BLM PLSS boundaries)
+  - Item counts (houses, roads, total)
+  - Back button to return to detail page
   - Real location metadata (nearest town, county, state, country via OSM Nominatim)
   - Real precipitation chart (Open-Meteo Historical Weather API)
   - Real USGS groundwater well data (NWIS API)
