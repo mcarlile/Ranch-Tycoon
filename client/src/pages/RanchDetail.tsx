@@ -313,48 +313,6 @@ export default function RanchDetail() {
         </Box>
       </Paper>
 
-      <Card sx={{ mb: 3, position: 'relative', zIndex: 0, isolation: 'isolate' }}>
-        <CardContent>
-          <Typography variant="h5" gutterBottom color="primary">
-            Historic Precipitation
-          </Typography>
-          <Typography variant="caption" display="block" color="text.secondary" mb={1}>
-            Source: Open-Meteo Historical Weather API ({precipData?.length || 0} years)
-          </Typography>
-          <Divider sx={{ my: 1 }} />
-          {precipLoading ? (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 4, justifyContent: 'center' }}>
-              <CircularProgress size={20} />
-              <Typography variant="body2" fontFamily='"VT323", monospace'>Fetching precipitation records...</Typography>
-            </Box>
-          ) : precipData && precipData.length > 0 ? (
-            <Box sx={{ height: 250, width: '100%', position: 'relative', zIndex: 0, overflow: 'hidden' }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={precipData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#808080" />
-                  <XAxis dataKey="year" stroke="#000" fontSize={11} />
-                  <YAxis stroke="#000" unit='"' />
-                  <RechartsTooltip 
-                    contentStyle={{ 
-                      backgroundColor: '#c3c7cb', 
-                      border: '2px solid',
-                      borderColor: '#dfdfdf #404040 #404040 #dfdfdf',
-                      borderRadius: 0
-                    }}
-                    formatter={(value: number) => [`${value}"`, 'Precipitation']}
-                    wrapperStyle={{ zIndex: 10 }}
-                  />
-                  <Bar dataKey="inches" fill="#2d5f2e" />
-                </BarChart>
-              </ResponsiveContainer>
-            </Box>
-          ) : (
-            <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
-              No precipitation data available for this location.
-            </Typography>
-          )}
-        </CardContent>
-      </Card>
     </>
   );
 
@@ -613,6 +571,46 @@ export default function RanchDetail() {
             <Typography variant="overline" color="text.secondary">Water Rights</Typography>
             <Typography variant="body1" fontWeight="500" data-testid="text-water-rights">{ranch.waterRights}</Typography>
           </Box>
+
+          <Paper elevation={0} sx={{ p: 2, backgroundColor: '#a5b5a5', border: '1px solid #404040', mb: 2, position: 'relative', zIndex: 0, isolation: 'isolate' }}>
+            <Typography variant="subtitle2" gutterBottom fontFamily='"VT323", monospace' fontSize="1.2rem">
+              HISTORIC PRECIPITATION
+            </Typography>
+            <Typography variant="caption" display="block" color="text.secondary" mb={1}>
+              Source: Open-Meteo Historical Weather API ({precipData?.length || 0} years)
+            </Typography>
+            {precipLoading ? (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 4, justifyContent: 'center' }}>
+                <CircularProgress size={20} />
+                <Typography variant="body2" fontFamily='"VT323", monospace'>Fetching precipitation records...</Typography>
+              </Box>
+            ) : precipData && precipData.length > 0 ? (
+              <Box sx={{ height: 200, width: '100%', position: 'relative', zIndex: 0, overflow: 'hidden' }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={precipData}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#808080" />
+                    <XAxis dataKey="year" stroke="#000" fontSize={10} />
+                    <YAxis stroke="#000" unit='"' />
+                    <RechartsTooltip 
+                      contentStyle={{ 
+                        backgroundColor: '#c3c7cb', 
+                        border: '2px solid',
+                        borderColor: '#dfdfdf #404040 #404040 #dfdfdf',
+                        borderRadius: 0
+                      }}
+                      formatter={(value: number) => [`${value}"`, 'Precipitation']}
+                      wrapperStyle={{ zIndex: 10 }}
+                    />
+                    <Bar dataKey="inches" fill="#2d5f2e" />
+                  </BarChart>
+                </ResponsiveContainer>
+              </Box>
+            ) : (
+              <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
+                No precipitation data available for this location.
+              </Typography>
+            )}
+          </Paper>
 
           <Paper elevation={0} sx={{ p: 2, backgroundColor: '#a5b5a5', border: '1px solid #404040', mb: 2 }}>
             <Typography variant="subtitle2" gutterBottom fontFamily='"VT323", monospace' fontSize="1.2rem">
