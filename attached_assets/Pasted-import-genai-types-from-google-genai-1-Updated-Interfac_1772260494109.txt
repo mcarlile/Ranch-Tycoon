@@ -1,0 +1,63 @@
+import { genai, types } from "@google/genai";
+
+// 1. Updated Interface to include Images
+interface LandParcel {
+  apn: string;
+  acres: number;
+  askingPrice: number; // Forced as a number
+  currency: string;
+  bordersPublicLand: boolean;
+  imageUrls: string[]; // This will hold the listing images
+  skiPotential: string;
+  listingStatus: string; // e.g., "Active", "Pending"
+}
+
+const client = genai.Client({ apiKey: process.env.GEMINI_API_KEY });
+
+async function evaluateLand(url: string): Promise<LandParcel | null> {
+  try {
+    // 2. More aggressive prompt for extraction
+    const prompt = `
+      Perform a deep search of this listing: ${url}
+      
+      CRITICAL REQUIREMENTS:
+      1. PRICE: Locate the 'Asking Price' or 'List Price'. If the main listing doesn't show it, search for the address on other platforms to confirm. 
+      2. IMAGES: Extract a list of up to 5 direct URLs for the property photos. These must be the actual .jpg or .png links.
+      3. TECHNICALS: Find the APN and verify if it is adjacent to National Forest.
+      
+      Return the data in the specified JSON format. If price is 'Price on Request', set askingPrice to 0.
+    `;
+
+    const response = await client.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: types.SchemaType.OBJECT,
+          properties: {
+            apn: { type: types.SchemaType.STRING },
+            acres: { type: types.SchemaType.NUMBER },
+            askingPrice: { type: types.SchemaType.NUMBER },
+            currency: { type: types.SchemaType.STRING },
+            bordersPublicLand: { type: types.SchemaType.BOOLEAN },
+            imageUrls: { 
+              type: types.SchemaType.ARRAY, 
+              items: { type: types.SchemaType.STRING } 
+            },
+            skiPotential: { type: types.SchemaType.STRING },
+            listingStatus: { type: types.SchemaType.STRING }
+          },
+          required: ["apn", "askingPrice", "imageUrls"]
+        },
+        tools: [{ googleSearch: {} }] // Essential for bypassing blocks
+      }
+    });
+
+    return response.parsed as LandParcel;
+    
+  } catch (error) {
+    console.error("Extraction Error:", error);
+    return null;
+  }
+}

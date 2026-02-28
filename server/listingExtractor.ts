@@ -1,3 +1,5 @@
+import { GoogleGenAI, Type } from "@google/genai";
+
 interface ListingData {
   apn: string;
   acres: number;
@@ -9,6 +11,8 @@ interface ListingData {
   description: string;
   name: string;
   address: string;
+  imageUrls: string[];
+  listingStatus: string;
 }
 
 const ALLOWED_DOMAINS = [
@@ -68,55 +72,63 @@ export async function extractListingData(url: string): Promise<ListingData> {
 
   const validatedUrl = validateListingUrl(url);
 
-  const prompt = `Search for the land listing at this URL: ${validatedUrl}
+  const ai = new GoogleGenAI({ apiKey });
 
-Extract the following details about this property. If some info is not directly on the listing page, use your Search tool to find the APN and verify the location coordinates. For latitude and longitude, search for the property address or parcel location to get precise GPS coordinates - these are critical and must not be left as 0.
-
-Return your answer as a single JSON object with exactly these fields (no markdown, no explanation, ONLY the JSON object):
-- apn: the Assessor Parcel Number (string, empty string if not found)
-- acres: acreage as a number
-- askingPrice: asking price as integer (no commas or dollar sign)
-- county: county name without "County" suffix (string)
-- state: two-letter state code (string)
-- lat: latitude of the property center (number, be as precise as possible)
-- lng: longitude of the property center (number, be as precise as possible)
-- description: a brief 1-2 sentence description of the property (string)
-- name: a short descriptive name for the property, like "Sierra Pines Retreat" (string)
-- address: the full street/location address as it would appear on Google Maps (string, e.g. "1234 County Road 42, Soda Springs, CA 95728"). If no street address, use the nearest landmark or road with city/state/zip.`;
-
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        tools: [{ google_search: {} }],
-      }),
-    }
-  );
-
-  if (!response.ok) {
-    const err = await response.json().catch(() => ({}));
-    throw new Error(`Gemini API error: ${(err as any).error?.message || response.statusText}`);
-  }
-
-  const data = await response.json();
-  const parts = data.candidates?.[0]?.content?.parts || [];
-  const textPart = parts.find((p: any) => p.text);
-
-  if (!textPart?.text) {
-    throw new Error("No response from Gemini");
-  }
-
-  let jsonStr = textPart.text.trim();
-  const jsonMatch = jsonStr.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
-  if (jsonMatch) {
-    jsonStr = jsonMatch[1];
-  }
+  const prompt = `
+    Perform a deep search of this land/property listing: ${validatedUrl}
+    
+    CRITICAL REQUIREMENTS:
+    1. PRICE: Locate the 'Asking Price' or 'List Price'. This is the MOST IMPORTANT field.
+       - Search the listing URL directly first.
+       - If price is not visible, search for the property address or APN on other platforms (Zillow, Redfin, Realtor, county assessor) to find the asking price.
+       - If price is listed as "Price on Request" or "Contact for Price", set askingPrice to 0.
+       - The price must be a whole number in USD (no dollar signs or commas).
+    2. IMAGES: Extract up to 5 direct URLs for property photos from the listing.
+       - These must be actual image URLs ending in .jpg, .jpeg, .png, or .webp.
+       - Look in the listing's photo gallery or carousel.
+    3. LOCATION: Find precise GPS coordinates (latitude/longitude) for the property center.
+       - Search for the property address or APN to verify coordinates.
+       - These must NOT be 0.
+    4. TECHNICALS: Find the APN (Assessor Parcel Number) from the listing or county records.
+    5. ADDRESS: The full street/location address as it would appear on Google Maps.
+       If no street address exists, use the nearest road or landmark with city/state/zip.
+    
+    Return all data in the specified JSON format.
+  `;
 
   try {
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: prompt,
+      config: {
+        tools: [{ googleSearch: {} }],
+      },
+    });
+
+    const text = response.text || "";
+    if (!text) {
+      throw new Error("No response from Gemini");
+    }
+
+    let jsonStr = text.trim();
+    const jsonMatch = jsonStr.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
+    if (jsonMatch) {
+      jsonStr = jsonMatch[1];
+    }
+
+    const braceStart = jsonStr.indexOf('{');
+    const braceEnd = jsonStr.lastIndexOf('}');
+    if (braceStart !== -1 && braceEnd !== -1) {
+      jsonStr = jsonStr.substring(braceStart, braceEnd + 1);
+    }
+
     const parsed = JSON.parse(jsonStr);
+
+    const rawImages: string[] = Array.isArray(parsed.imageUrls) ? parsed.imageUrls : [];
+    const imageUrls = rawImages
+      .map((u: any) => String(u).trim())
+      .filter((u: string) => u.startsWith('http'))
+      .slice(0, 5);
 
     const result: ListingData = {
       apn: String(parsed.apn || ""),
@@ -124,15 +136,20 @@ Return your answer as a single JSON object with exactly these fields (no markdow
       askingPrice: Number(parsed.askingPrice) || 0,
       county: String(parsed.county || ""),
       state: String(parsed.state || ""),
-      lat: Number(parsed.lat) || 0,
-      lng: Number(parsed.lng) || 0,
+      lat: Number(parsed.lat || parsed.latitude) || 0,
+      lng: Number(parsed.lng || parsed.longitude) || 0,
       description: String(parsed.description || ""),
       name: String(parsed.name || "New Ranch"),
       address: String(parsed.address || ""),
+      imageUrls,
+      listingStatus: String(parsed.listingStatus || "Unknown"),
     };
 
     return validateExtractedData(result);
-  } catch {
-    throw new Error("Failed to parse listing data from search results. Try a different listing URL.");
+  } catch (err: any) {
+    if (err.message?.includes("JSON")) {
+      throw new Error("Failed to parse listing data from search results. Try a different listing URL.");
+    }
+    throw err;
   }
 }

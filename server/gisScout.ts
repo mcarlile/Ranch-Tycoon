@@ -1,3 +1,5 @@
+import { GoogleGenAI } from "@google/genai";
+
 interface DiscoveredEndpoint {
   queryUrl: string;
   layerId: number;
@@ -14,6 +16,8 @@ export async function discoverParcelEndpoint(county: string, state: string): Pro
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
+
+  const ai = new GoogleGenAI({ apiKey });
 
   const prompt = `Find the public ArcGIS REST FeatureServer or MapServer URL that serves parcel boundary data for ${county} County, ${state}.
 
@@ -37,36 +41,30 @@ Return ONLY a JSON object with these fields (no markdown, no explanation):
 If you cannot find a working public endpoint, return: {"queryUrl": "", "layerId": -1, "serviceName": "none"}`;
 
   try {
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          tools: [{ google_search: {} }],
-        }),
-      }
-    );
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: prompt,
+      config: {
+        tools: [{ googleSearch: {} }],
+      },
+    });
 
-    if (!response.ok) {
+    const text = response.text || "";
+    if (!text) {
       endpointCache.set(cacheKey, null);
       return null;
     }
 
-    const data = await response.json();
-    const parts = data.candidates?.[0]?.content?.parts || [];
-    const textPart = parts.find((p: any) => p.text);
-
-    if (!textPart?.text) {
-      endpointCache.set(cacheKey, null);
-      return null;
-    }
-
-    let jsonStr = textPart.text.trim();
+    let jsonStr = text.trim();
     const jsonMatch = jsonStr.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
     if (jsonMatch) {
       jsonStr = jsonMatch[1];
+    }
+
+    const braceStart = jsonStr.indexOf('{');
+    const braceEnd = jsonStr.lastIndexOf('}');
+    if (braceStart !== -1 && braceEnd !== -1) {
+      jsonStr = jsonStr.substring(braceStart, braceEnd + 1);
     }
 
     const parsed = JSON.parse(jsonStr);

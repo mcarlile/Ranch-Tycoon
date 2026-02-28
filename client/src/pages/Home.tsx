@@ -43,7 +43,7 @@ export default function Home() {
   const [, setLocation] = useLocation();
   const [openDialog, setOpenDialog] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<Ranch | null>(null);
-  const [newRanch, setNewRanch] = useState({ name: '', description: '', link: '', addedBy: '', price: 0, priceStr: '', acres: 0, lat: 0, lng: 0, address: '' });
+  const [newRanch, setNewRanch] = useState({ name: '', description: '', link: '', addedBy: '', price: 0, priceStr: '', acres: 0, lat: 0, lng: 0, address: '', imageUrl: '' });
   const [extracting, setExtracting] = useState(false);
   const [extractError, setExtractError] = useState('');
   const [extractSuccess, setExtractSuccess] = useState(false);
@@ -61,7 +61,7 @@ export default function Home() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['ranches'] });
       setOpenDialog(false);
-      setNewRanch({ name: '', description: '', link: '', addedBy: '', price: 0, priceStr: '', acres: 0, lat: 0, lng: 0, address: '' });
+      setNewRanch({ name: '', description: '', link: '', addedBy: '', price: 0, priceStr: '', acres: 0, lat: 0, lng: 0, address: '', imageUrl: '' });
       setExtractError('');
       setExtractSuccess(false);
     }
@@ -116,6 +116,7 @@ export default function Home() {
         lat: data.lat || prev.lat,
         lng: data.lng || prev.lng,
         address: data.address || prev.address,
+        imageUrl: (data.imageUrls && data.imageUrls.length > 0) ? data.imageUrls[0] : prev.imageUrl,
       }));
       setExtractSuccess(true);
       if (!data.lat && !data.lng) {
@@ -142,7 +143,7 @@ export default function Home() {
       boundaries: [],
       waterRights: 'Unknown',
       mlsLink: newRanch.link || '',
-      image: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=800&auto=format&fit=crop',
+      image: newRanch.imageUrl || 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=800&auto=format&fit=crop',
       addedBy: newRanch.addedBy || 'Anonymous'
     });
   };
