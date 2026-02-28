@@ -10,7 +10,17 @@ import {
   Grid
 } from '@mui/material';
 import { MOCK_RANCHES } from '@/lib/mockData';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar } from 'recharts';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, BarChart, Bar } from 'recharts';
+import { MapContainer, TileLayer, Marker } from 'react-leaflet';
+import L from 'leaflet';
+
+// Fix Leaflet icon issue
+delete (L.Icon.Default.prototype as any)._getIconUrl;
+L.Icon.Default.mergeOptions({
+  iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png',
+  iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png',
+  shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
+});
 
 // Mock historic precip data
 const precipData = Array.from({ length: 50 }).map((_, i) => ({
@@ -46,7 +56,7 @@ const generateGrid = () => {
 const ISOMETRIC_GRID = generateGrid();
 
 function IsometricMap() {
-  const tileSize = 30; // px
+  const tileSize = 40; // px
   
   return (
     <Box sx={{ 
@@ -135,13 +145,16 @@ export default function RanchDetail() {
           <Typography variant="subtitle1" sx={{ mt: 1 }}>
             {ranch.description}
           </Typography>
+          <Typography variant="caption" sx={{ mt: 1, display: 'block', color: 'text.secondary' }}>
+            Contributed by: {ranch.addedBy}
+          </Typography>
         </Paper>
       </Box>
 
       <Grid container spacing={3}>
-        {/* 3D View / Satellite View */}
+        {/* Isometric View - Main Focus */}
         <Grid item xs={12} md={8}>
-          <Paper sx={{ height: '500px', p: 0.5, mb: 3 }}>
+          <Paper sx={{ height: '600px', p: 0.5, mb: 3 }}>
             <Box sx={{ 
               backgroundColor: '#404040', 
               color: '#fff', 
@@ -172,7 +185,7 @@ export default function RanchDetail() {
                     <CartesianGrid strokeDasharray="3 3" stroke="#808080" />
                     <XAxis dataKey="year" stroke="#000" />
                     <YAxis stroke="#000" />
-                    <Tooltip 
+                    <RechartsTooltip 
                       contentStyle={{ 
                         backgroundColor: '#c3c7cb', 
                         border: '2px solid',
@@ -198,7 +211,7 @@ export default function RanchDetail() {
               <Divider sx={{ my: 1 }} />
               <Box sx={{ my: 2 }}>
                 <Typography variant="overline" color="text.secondary">List Price</Typography>
-                <Typography variant="h4" fontFamily='"VT323", monospace'>{ranch.price}</Typography>
+                <Typography variant="h4" fontFamily='"VT323", monospace'>{ranch.priceStr}</Typography>
               </Box>
               <Box sx={{ my: 2 }}>
                 <Typography variant="overline" color="text.secondary">Total Acres</Typography>
@@ -213,6 +226,28 @@ export default function RanchDetail() {
                 >
                   View Original Listing
                 </Button>
+              </Box>
+            </CardContent>
+          </Card>
+
+          {/* Satellite Map Module */}
+          <Card sx={{ mb: 3 }}>
+            <CardContent sx={{ p: 1, '&:last-child': { pb: 1 } }}>
+              <Typography variant="subtitle2" gutterBottom fontFamily='"VT323", monospace' fontSize="1.2rem">
+                SATELLITE LOCATION
+              </Typography>
+              <Box sx={{ height: '200px', width: '100%', border: '2px solid #404040' }}>
+                <MapContainer 
+                  center={[ranch.lat, ranch.lng]} 
+                  zoom={14} 
+                  style={{ height: '100%', width: '100%' }}
+                >
+                  <TileLayer
+                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                    url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+                  />
+                  <Marker position={[ranch.lat, ranch.lng]} />
+                </MapContainer>
               </Box>
             </CardContent>
           </Card>

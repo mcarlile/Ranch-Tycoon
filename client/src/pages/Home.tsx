@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useLocation } from 'wouter';
 import { 
   Box, 
@@ -12,7 +12,12 @@ import {
   DialogContent, 
   DialogActions, 
   TextField,
-  Paper
+  Paper,
+  Select,
+  MenuItem,
+  FormControl,
+  InputLabel,
+  Tooltip
 } from '@mui/material';
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
 import L from 'leaflet';
@@ -31,6 +36,34 @@ export default function Home() {
   const [ranches, setRanches] = useState(MOCK_RANCHES);
   const [openDialog, setOpenDialog] = useState(false);
   const [newRanch, setNewRanch] = useState({ name: '', description: '', link: '' });
+  
+  const [sortBy, setSortBy] = useState('price-desc');
+  const [filterByContributor, setFilterByContributor] = useState('all');
+
+  const contributors = useMemo(() => {
+    const unique = new Set(ranches.map(r => r.addedBy));
+    return Array.from(unique);
+  }, [ranches]);
+
+  const displayedRanches = useMemo(() => {
+    let result = [...ranches];
+    
+    // Filter
+    if (filterByContributor !== 'all') {
+      result = result.filter(r => r.addedBy === filterByContributor);
+    }
+    
+    // Sort
+    result.sort((a, b) => {
+      if (sortBy === 'price-asc') return a.price - b.price;
+      if (sortBy === 'price-desc') return b.price - a.price;
+      if (sortBy === 'acres-asc') return a.acres - b.acres;
+      if (sortBy === 'acres-desc') return b.acres - a.acres;
+      return 0;
+    });
+    
+    return result;
+  }, [ranches, sortBy, filterByContributor]);
 
   const handleCreate = () => {
     // Mock adding a ranch
@@ -40,13 +73,15 @@ export default function Home() {
         id: Math.random().toString(),
         name: newRanch.name || 'New Ranch',
         description: newRanch.description || 'A beautiful new property.',
-        price: 'TBD',
-        acres: 0,
+        price: 1500000,
+        priceStr: '$1,500,000',
+        acres: 300,
         lat: 39.5 + (Math.random() * 2 - 1),
         lng: -105.0 + (Math.random() * 2 - 1),
         waterRights: 'Unknown',
         mlsLink: newRanch.link,
-        image: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=800&auto=format&fit=crop'
+        image: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=800&auto=format&fit=crop',
+        addedBy: 'You'
       }
     ]);
     setOpenDialog(false);
@@ -66,6 +101,40 @@ export default function Home() {
         </Button>
       </Box>
 
+      <Box sx={{ display: 'flex', gap: 2, mb: 2 }}>
+        <Paper sx={{ p: 1, display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
+          <FormControl size="small" sx={{ minWidth: 150 }}>
+            <InputLabel>Sort By</InputLabel>
+            <Select
+              value={sortBy}
+              label="Sort By"
+              onChange={(e) => setSortBy(e.target.value)}
+              sx={{ backgroundColor: '#fff' }}
+            >
+              <MenuItem value="price-desc">Price (High to Low)</MenuItem>
+              <MenuItem value="price-asc">Price (Low to High)</MenuItem>
+              <MenuItem value="acres-desc">Acreage (High to Low)</MenuItem>
+              <MenuItem value="acres-asc">Acreage (Low to High)</MenuItem>
+            </Select>
+          </FormControl>
+          
+          <FormControl size="small" sx={{ minWidth: 150 }}>
+            <InputLabel>Contributor</InputLabel>
+            <Select
+              value={filterByContributor}
+              label="Contributor"
+              onChange={(e) => setFilterByContributor(e.target.value)}
+              sx={{ backgroundColor: '#fff' }}
+            >
+              <MenuItem value="all">All Contributors</MenuItem>
+              {contributors.map(c => (
+                <MenuItem key={c} value={c}>{c}</MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+        </Paper>
+      </Box>
+
       <Box sx={{ display: 'flex', flexGrow: 1, gap: 2, flexDirection: { xs: 'column', md: 'row' }, minHeight: 0 }}>
         {/* Left Column: List */}
         <Box sx={{ 
@@ -77,36 +146,62 @@ export default function Home() {
           gap: 1.5,
           pr: 1
         }}>
-          {ranches.map((ranch) => (
-            <Card 
-              key={ranch.id} 
-              sx={{ 
-                cursor: 'pointer',
-                display: 'flex',
-                flexDirection: 'row',
-                height: '80px',
-                mb: 0
+          {displayedRanches.map((ranch) => (
+            <Tooltip 
+              key={ranch.id}
+              placement="right"
+              title={
+                <Box sx={{ p: 1, textAlign: 'center' }}>
+                  <Typography variant="subtitle2" fontFamily='"VT323", monospace' fontSize="1.2rem">
+                    {ranch.name}
+                  </Typography>
+                  <Typography variant="body2" sx={{ mb: 1 }}>{ranch.description}</Typography>
+                  <Typography variant="caption" display="block" sx={{ mb: 1 }}>Added by: {ranch.addedBy}</Typography>
+                  <Button variant="contained" size="small" color="primary" sx={{ py: 0, fontSize: '0.8rem' }}>
+                    Click to View Ranch
+                  </Button>
+                </Box>
+              }
+              componentsProps={{
+                tooltip: {
+                  sx: {
+                    bgcolor: '#c3c7cb',
+                    color: '#000',
+                    border: '2px solid #404040',
+                    boxShadow: '4px 4px 0px rgba(0,0,0,0.5)',
+                  }
+                }
               }}
-              onClick={() => setLocation(`/ranch/${ranch.id}`)}
             >
-              <CardMedia
-                component="img"
-                image={ranch.image}
-                alt={ranch.name}
-                sx={{ width: 80, borderRight: '2px solid #404040' }}
-              />
-              <CardContent sx={{ p: 1, '&:last-child': { pb: 1 }, flexGrow: 1, overflow: 'hidden' }}>
-                <Typography variant="subtitle2" component="div" noWrap sx={{ fontFamily: '"VT323", monospace', fontSize: '1.2rem', lineHeight: 1 }}>
-                  {ranch.name}
-                </Typography>
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontSize: '0.7rem', mt: 0.5, lineHeight: 1.2 }}>
-                  {ranch.price}
-                </Typography>
-                <Typography variant="caption" fontWeight="bold" sx={{ fontSize: '0.7rem' }}>
-                  {ranch.acres} AC
-                </Typography>
-              </CardContent>
-            </Card>
+              <Card 
+                sx={{ 
+                  cursor: 'pointer',
+                  display: 'flex',
+                  flexDirection: 'row',
+                  height: '80px',
+                  mb: 0
+                }}
+                onClick={() => setLocation(`/ranch/${ranch.id}`)}
+              >
+                <CardMedia
+                  component="img"
+                  image={ranch.image}
+                  alt={ranch.name}
+                  sx={{ width: 80, borderRight: '2px solid #404040' }}
+                />
+                <CardContent sx={{ p: 1, '&:last-child': { pb: 1 }, flexGrow: 1, overflow: 'hidden' }}>
+                  <Typography variant="subtitle2" component="div" noWrap sx={{ fontFamily: '"VT323", monospace', fontSize: '1.2rem', lineHeight: 1 }}>
+                    {ranch.name}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontSize: '0.7rem', mt: 0.5, lineHeight: 1.2 }}>
+                    {ranch.priceStr} • {ranch.acres} AC
+                  </Typography>
+                  <Typography variant="caption" sx={{ fontSize: '0.65rem', color: '#2d5f2e', fontWeight: 'bold' }}>
+                    By {ranch.addedBy}
+                  </Typography>
+                </CardContent>
+              </Card>
+            </Tooltip>
           ))}
         </Box>
 
@@ -122,7 +217,7 @@ export default function Home() {
                 attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
                 url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
               />
-              {ranches.map(ranch => (
+              {displayedRanches.map(ranch => (
                 <Marker key={ranch.id} position={[ranch.lat, ranch.lng]}>
                   <Popup>
                     <Box sx={{ textAlign: 'center' }}>
