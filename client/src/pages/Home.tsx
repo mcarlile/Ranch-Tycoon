@@ -117,6 +117,9 @@ export default function Home() {
         lng: data.lng || prev.lng,
       }));
       setExtractSuccess(true);
+      if (!data.lat && !data.lng) {
+        setExtractError('Coordinates not found — please enter lat/lng manually or they will default to Colorado.');
+      }
     } catch (err: any) {
       setExtractError(err.message || 'Failed to extract listing data');
     } finally {
@@ -132,7 +135,7 @@ export default function Home() {
       description: newRanch.description || 'A beautiful new property.',
       price,
       priceStr,
-      acres: newRanch.acres || 300,
+      acres: Math.round(newRanch.acres) || 300,
       lat: newRanch.lat || (39.5 + (Math.random() * 2 - 1)),
       lng: newRanch.lng || (-105.0 + (Math.random() * 2 - 1)),
       boundaries: [],

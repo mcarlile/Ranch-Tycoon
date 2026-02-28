@@ -69,7 +69,7 @@ export async function extractListingData(url: string): Promise<ListingData> {
 
   const prompt = `Search for the land listing at this URL: ${validatedUrl}
 
-Extract the following details about this property. If some info is not directly on the listing page, use your Search tool to find the APN and verify the location coordinates.
+Extract the following details about this property. If some info is not directly on the listing page, use your Search tool to find the APN and verify the location coordinates. For latitude and longitude, search for the property address or parcel location to get precise GPS coordinates - these are critical and must not be left as 0.
 
 Return your answer as a single JSON object with exactly these fields (no markdown, no explanation, ONLY the JSON object):
 - apn: the Assessor Parcel Number (string, empty string if not found)
@@ -118,7 +118,7 @@ Return your answer as a single JSON object with exactly these fields (no markdow
 
     const result: ListingData = {
       apn: String(parsed.apn || ""),
-      acres: Number(parsed.acres) || 0,
+      acres: Math.round(Number(parsed.acres)) || 0,
       askingPrice: Number(parsed.askingPrice) || 0,
       county: String(parsed.county || ""),
       state: String(parsed.state || ""),
