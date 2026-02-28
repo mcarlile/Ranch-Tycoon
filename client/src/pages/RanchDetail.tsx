@@ -8,10 +8,17 @@ import {
   Paper,
   Divider,
   Grid,
-  IconButton
+  IconButton,
+  ToggleButton,
+  ToggleButtonGroup
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import RemoveIcon from '@mui/icons-material/Remove';
+import HomeIcon from '@mui/icons-material/Home';
+import AddRoadIcon from '@mui/icons-material/AddRoad';
+import DeleteIcon from '@mui/icons-material/Delete';
+import PanToolIcon from '@mui/icons-material/PanTool';
+import ExploreIcon from '@mui/icons-material/Explore';
 import { MOCK_RANCHES } from '@/lib/mockData';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, BarChart, Bar } from 'recharts';
 import { MapContainer, TileLayer, Marker, Polygon } from 'react-leaflet';
@@ -66,6 +73,10 @@ function IsometricMap({ ranch }: { ranch: any }) {
   const [isDragging, setIsDragging] = useState(false);
   const dragStartRef = useRef({ x: 0, y: 0 });
 
+  // Builder tools
+  const [activeTool, setActiveTool] = useState<string>('pan');
+  const [placedItems, setPlacedItems] = useState<Record<string, string>>({});
+
   const boundaries = ranch.boundaries || [];
   
   let minLat = Infinity, maxLat = -Infinity;
@@ -118,7 +129,7 @@ function IsometricMap({ ranch }: { ranch: any }) {
             elevation = 1;
         } else {
             const noiseRoad = Math.sin(x * 0.1 + y * 0.1);
-            if (noiseRoad > 0.9 && noiseRoad < 0.95 && type === 0) type = 3; // road
+            if (noiseRoad > 0.9 && noiseRoad < 0.95 && type === 0) type = 3; // default road
             if (type === 0 && elevation > 3 && elevation < 10 && rng() > 0.9) type = 2; // tree
         }
         
@@ -140,8 +151,10 @@ function IsometricMap({ ranch }: { ranch: any }) {
   };
 
   const handleMouseDown = (e: React.MouseEvent) => {
-    setIsDragging(true);
-    dragStartRef.current = { x: e.clientX - pan.x, y: e.clientY - pan.y };
+    if (activeTool === 'pan') {
+      setIsDragging(true);
+      dragStartRef.current = { x: e.clientX - pan.x, y: e.clientY - pan.y };
+    }
   };
 
   const handleMouseMove = (e: React.MouseEvent) => {
@@ -162,6 +175,24 @@ function IsometricMap({ ranch }: { ranch: any }) {
     setRotation(-45);
   };
 
+  const handleTileClick = (x: number, y: number, cellType: number) => {
+    if (activeTool === 'pan' || cellType === 1) return; // Can't build on water right now
+
+    const key = `${x}-${y}`;
+    
+    setPlacedItems(prev => {
+      const next = { ...prev };
+      
+      if (activeTool === 'eraser') {
+        delete next[key];
+      } else {
+        // Can build 3x3 houses, etc but for prototype a 1x1 or 2x2 css block works
+        next[key] = activeTool;
+      }
+      return next;
+    });
+  };
+
   return (
     <Box 
       sx={{ 
@@ -172,7 +203,7 @@ function IsometricMap({ ranch }: { ranch: any }) {
         position: 'relative',
         backgroundImage: 'radial-gradient(#112211 1px, transparent 1px)',
         backgroundSize: '20px 20px',
-        cursor: isDragging ? 'grabbing' : 'grab'
+        cursor: activeTool === 'pan' ? (isDragging ? 'grabbing' : 'grab') : 'crosshair'
       }}
       onWheel={handleWheel}
       onMouseDown={handleMouseDown}
@@ -181,6 +212,90 @@ function IsometricMap({ ranch }: { ranch: any }) {
       onMouseLeave={handleMouseUp}
     >
       
+      {/* Top Left: Compass */}
+      <Box sx={{
+        position: 'absolute',
+        top: 20,
+        left: 20,
+        zIndex: 10,
+        width: 60,
+        height: 60,
+        backgroundColor: 'rgba(195, 199, 203, 0.8)',
+        border: '2px solid #404040',
+        borderRadius: '50%',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        boxShadow: '2px 2px 5px rgba(0,0,0,0.5)'
+      }}>
+        <Box sx={{
+          position: 'relative',
+          width: '100%',
+          height: '100%',
+          transform: `rotate(${rotation + 45}deg)`,
+          transition: 'transform 0.3s ease'
+        }}>
+          <Typography sx={{ position: 'absolute', top: 2, left: '50%', transform: 'translateX(-50%)', fontWeight: 'bold', color: '#c00', fontSize: '0.8rem', fontFamily: '"VT323", monospace' }}>N</Typography>
+          <Typography sx={{ position: 'absolute', bottom: 2, left: '50%', transform: 'translateX(-50%)', fontSize: '0.7rem', fontFamily: '"VT323", monospace' }}>S</Typography>
+          <Typography sx={{ position: 'absolute', right: 4, top: '50%', transform: 'translateY(-50%)', fontSize: '0.7rem', fontFamily: '"VT323", monospace' }}>E</Typography>
+          <Typography sx={{ position: 'absolute', left: 4, top: '50%', transform: 'translateY(-50%)', fontSize: '0.7rem', fontFamily: '"VT323", monospace' }}>W</Typography>
+          {/* Compass needle */}
+          <Box sx={{
+            position: 'absolute',
+            top: '20%',
+            left: 'calc(50% - 2px)',
+            width: 4,
+            height: '30%',
+            backgroundColor: '#c00',
+            clipPath: 'polygon(50% 0, 100% 100%, 0 100%)'
+          }} />
+          <Box sx={{
+            position: 'absolute',
+            bottom: '20%',
+            left: 'calc(50% - 2px)',
+            width: 4,
+            height: '30%',
+            backgroundColor: '#404040',
+            clipPath: 'polygon(0 0, 100% 0, 50% 100%)'
+          }} />
+        </Box>
+      </Box>
+
+      {/* Toolbox HUD (Bottom Left) */}
+      <Box sx={{
+        position: 'absolute',
+        bottom: 20,
+        left: 20,
+        zIndex: 10,
+        backgroundColor: 'rgba(195, 199, 203, 0.9)',
+        border: '2px solid #404040',
+        p: 1
+      }}>
+        <Typography variant="caption" fontFamily='"VT323", monospace' display="block" mb={0.5}>
+          CONSTRUCTION TOOLBOX
+        </Typography>
+        <ToggleButtonGroup
+          value={activeTool}
+          exclusive
+          onChange={(e, val) => { if(val) setActiveTool(val) }}
+          size="small"
+          sx={{ backgroundColor: '#dfdfdf' }}
+        >
+          <ToggleButton value="pan" title="Pan Map">
+            <PanToolIcon fontSize="small" />
+          </ToggleButton>
+          <ToggleButton value="house" title="Build House">
+            <HomeIcon fontSize="small" />
+          </ToggleButton>
+          <ToggleButton value="road" title="Build Road">
+            <AddRoadIcon fontSize="small" />
+          </ToggleButton>
+          <ToggleButton value="eraser" title="Demolish">
+            <DeleteIcon fontSize="small" />
+          </ToggleButton>
+        </ToggleButtonGroup>
+      </Box>
+
       {/* Controls HUD */}
       <Box sx={{ 
         position: 'absolute', 
@@ -238,9 +353,12 @@ function IsometricMap({ ranch }: { ranch: any }) {
             row.map((cell, x) => {
               if (cell === null) return null;
 
+              const placedItem = placedItems[`${x}-${y}`];
+
               return (
                 <Box
                   key={`${x}-${y}`}
+                  onClick={() => handleTileClick(x, y, cell.type)}
                   sx={{
                     position: 'absolute',
                     width: tileSize,
@@ -248,6 +366,7 @@ function IsometricMap({ ranch }: { ranch: any }) {
                     left: x * tileSize,
                     top: y * tileSize,
                     backgroundColor: 
+                      placedItem === 'road' ? '#8b7355' : // built road
                       cell.type === 1 ? '#4a90e2' : // water
                       cell.type === 3 ? '#8b7355' : // dirt road
                       cell.baseColor, // grass variant
@@ -256,34 +375,98 @@ function IsometricMap({ ranch }: { ranch: any }) {
                     transformStyle: 'preserve-3d',
                     boxShadow: 'inset 0 0 2px rgba(0,0,0,0.3)',
                     
-                    '&::before': {
-                      content: '""',
-                      position: 'absolute',
-                      width: '100%',
-                      height: `${cell.elevation * 2 + 10}px`,
-                      background: '#5a3d24',
-                      bottom: 0,
-                      left: 0,
-                      transformOrigin: 'bottom',
-                      transform: 'rotateX(-90deg)',
-                      display: cell.type === 1 ? 'none' : 'block'
-                    },
-                    '&::after': {
-                      content: '""',
-                      position: 'absolute',
-                      width: `${cell.elevation * 2 + 10}px`,
-                      height: '100%',
-                      background: '#4a3018',
-                      top: 0,
-                      right: 0,
-                      transformOrigin: 'right',
-                      transform: 'rotateY(90deg)',
-                      display: cell.type === 1 ? 'none' : 'block'
-                    }
+                    '&:hover': activeTool !== 'pan' ? {
+                      '&::before': {
+                        content: '""',
+                        position: 'absolute',
+                        inset: 0,
+                        backgroundColor: 'rgba(255,255,255,0.4)',
+                        zIndex: 10
+                      }
+                    } : {},
+
+                    // Dirt walls for cliffs
+                    ...(cell.type !== 1 ? {
+                      '& > .wall-south': {
+                        content: '""',
+                        position: 'absolute',
+                        width: '100%',
+                        height: `${cell.elevation * 2 + 10}px`,
+                        background: '#5a3d24',
+                        bottom: 0,
+                        left: 0,
+                        transformOrigin: 'bottom',
+                        transform: 'rotateX(-90deg)',
+                      },
+                      '& > .wall-east': {
+                        content: '""',
+                        position: 'absolute',
+                        width: `${cell.elevation * 2 + 10}px`,
+                        height: '100%',
+                        background: '#4a3018',
+                        top: 0,
+                        right: 0,
+                        transformOrigin: 'right',
+                        transform: 'rotateY(90deg)',
+                      }
+                    } : {})
                   }}
                 >
-                  {/* Tree */}
-                  {cell.type === 2 && (
+                  {cell.type !== 1 && <Box className="wall-south" />}
+                  {cell.type !== 1 && <Box className="wall-east" />}
+
+                  {/* Built House */}
+                  {placedItem === 'house' && (
+                    <Box sx={{
+                      position: 'absolute',
+                      width: tileSize * 2, // span slightly outside
+                      height: tileSize * 2,
+                      backgroundColor: '#e0e0e0', // house walls
+                      bottom: 0,
+                      left: 0,
+                      transform: 'translateZ(0px)', // sit on ground
+                      transformStyle: 'preserve-3d',
+                      zIndex: 5,
+                      boxShadow: 'inset -2px -2px 0px rgba(0,0,0,0.2)'
+                    }}>
+                      {/* House Roof */}
+                      <Box sx={{
+                        position: 'absolute',
+                        width: '100%',
+                        height: '100%',
+                        backgroundColor: '#a33', // red roof
+                        transform: 'translateZ(10px)', // roof height
+                        border: '1px solid rgba(0,0,0,0.5)'
+                      }} />
+                      {/* House South Wall */}
+                      <Box sx={{
+                        position: 'absolute',
+                        width: '100%',
+                        height: '10px',
+                        backgroundColor: '#ccc',
+                        bottom: 0,
+                        left: 0,
+                        transformOrigin: 'bottom',
+                        transform: 'rotateX(-90deg)',
+                        border: '1px solid rgba(0,0,0,0.2)'
+                      }} />
+                      {/* House East Wall */}
+                      <Box sx={{
+                        position: 'absolute',
+                        width: '10px',
+                        height: '100%',
+                        backgroundColor: '#bbb',
+                        top: 0,
+                        right: 0,
+                        transformOrigin: 'right',
+                        transform: 'rotateY(90deg)',
+                        border: '1px solid rgba(0,0,0,0.2)'
+                      }} />
+                    </Box>
+                  )}
+
+                  {/* Natural Tree */}
+                  {cell.type === 2 && placedItem !== 'house' && placedItem !== 'road' && (
                     <Box sx={{
                       position: 'absolute',
                       width: tileSize * 0.8,
@@ -294,7 +477,8 @@ function IsometricMap({ ranch }: { ranch: any }) {
                       transform: `rotateX(-90deg) rotateY(${-rotation}deg)`, // Billboard counter-rotation
                       transformOrigin: 'bottom center',
                       boxShadow: 'inset -2px 0 4px rgba(0,0,0,0.5)',
-                      transition: isDragging ? 'none' : 'transform 0.3s ease'
+                      transition: isDragging ? 'none' : 'transform 0.3s ease',
+                      zIndex: 2
                     }} />
                   )}
                 </Box>
