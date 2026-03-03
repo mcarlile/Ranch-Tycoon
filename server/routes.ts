@@ -4,7 +4,7 @@ import { storage } from "./storage";
 import { insertRanchSchema, insertPlacedItemSchema } from "@shared/schema";
 import { lookupParcelBoundary } from "./parcelLookup";
 import { reverseGeocode } from "./geoLookup";
-import { fetchGroundwaterData, fetchHistoricPrecipitation } from "./waterData";
+import { fetchGroundwaterData, fetchHistoricPrecipitation, fetchHistoricTemperature } from "./waterData";
 import { extractListingData, validateListingUrl } from "./listingExtractor";
 import { lookupElevation, getElevationStats } from "./elevationLookup";
 import { getTaxHistory } from "./taxLookup";
@@ -93,6 +93,22 @@ export async function registerRoutes(
       return res.json(result);
     } catch (err: any) {
       return res.status(500).json({ message: err.message || "Precipitation lookup failed" });
+    }
+  });
+
+  app.get("/api/weather/temperature", async (req, res) => {
+    const lat = parseFloat(req.query.lat as string);
+    const lng = parseFloat(req.query.lng as string);
+    const startYear = parseInt(req.query.startYear as string) || new Date().getFullYear() - 10;
+    const endYear = parseInt(req.query.endYear as string) || new Date().getFullYear() - 1;
+    if (isNaN(lat) || isNaN(lng)) {
+      return res.status(400).json({ message: "lat and lng query params required" });
+    }
+    try {
+      const result = await fetchHistoricTemperature(lat, lng, startYear, endYear);
+      return res.json(result);
+    } catch (err: any) {
+      return res.status(500).json({ message: err.message || "Temperature lookup failed" });
     }
   });
 

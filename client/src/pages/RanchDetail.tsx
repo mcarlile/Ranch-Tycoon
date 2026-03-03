@@ -15,11 +15,15 @@ import {
   useMediaQuery,
   useTheme,
   Chip,
-  Skeleton
+  Skeleton,
+  Select,
+  MenuItem,
+  FormControl,
+  InputLabel
 } from '@mui/material';
 import { OpenInNew as OpenInNewIcon, WaterDrop as WaterDropIcon, Terrain as TerrainIcon, SportsEsports as GamepadIcon } from '@mui/icons-material';
-import { fetchRanch, fetchPlacedItems, lookupParcel, reverseGeocode, fetchGroundwater, fetchPrecipitation, fetchElevation, fetchElevationStats, fetchTaxHistory } from '@/lib/api';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer } from 'recharts';
+import { fetchRanch, fetchPlacedItems, lookupParcel, reverseGeocode, fetchGroundwater, fetchPrecipitation, fetchElevation, fetchElevationStats, fetchTaxHistory, fetchTemperature } from '@/lib/api';
+import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, Legend } from 'recharts';
 import { MapContainer, TileLayer, Marker, Polygon, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { useMemo, useState, useEffect } from 'react';
@@ -264,6 +268,19 @@ export default function RanchDetail() {
     queryKey: ['taxHistory', taxApn, taxCounty],
     queryFn: () => fetchTaxHistory(taxApn, taxCounty, taxState),
     enabled: !!ranch && !!taxApn && taxApn.length > 0,
+    staleTime: Infinity,
+    retry: 1,
+  });
+
+  const currentYear = new Date().getFullYear();
+  const [tempRange, setTempRange] = useState('10');
+  const tempEndYear = currentYear - 1;
+  const tempStartYear = tempEndYear - parseInt(tempRange) + 1;
+
+  const { data: tempData, isLoading: tempLoading } = useQuery({
+    queryKey: ['temperature', ranch?.lat, ranch?.lng, tempStartYear, tempEndYear],
+    queryFn: () => fetchTemperature(ranch!.lat, ranch!.lng, tempStartYear, tempEndYear),
+    enabled: !!ranch,
     staleTime: Infinity,
     retry: 1,
   });
@@ -634,6 +651,68 @@ export default function RanchDetail() {
             ) : (
               <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
                 No precipitation data available for this location.
+              </Typography>
+            )}
+          </Paper>
+
+          <Paper elevation={0} sx={{ p: 2, backgroundColor: '#a5b5a5', border: '1px solid #404040', mb: 2, position: 'relative', zIndex: 0, isolation: 'isolate' }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
+              <Typography variant="subtitle2" fontFamily='"VT323", monospace' fontSize="1.2rem">
+                HISTORIC TEMPERATURE
+              </Typography>
+              <FormControl size="small" sx={{ minWidth: 120 }}>
+                <InputLabel sx={{ fontSize: '0.75rem', fontFamily: '"VT323", monospace' }}>Time Range</InputLabel>
+                <Select
+                  data-testid="select-temp-range"
+                  value={tempRange}
+                  label="Time Range"
+                  onChange={(e) => setTempRange(e.target.value)}
+                  sx={{ backgroundColor: '#fff', fontSize: '0.85rem', fontFamily: '"VT323", monospace', height: 32, border: '1px solid #404040' }}
+                >
+                  <MenuItem value="5">5 Years</MenuItem>
+                  <MenuItem value="10">10 Years</MenuItem>
+                  <MenuItem value="20">20 Years</MenuItem>
+                  <MenuItem value="30">30 Years</MenuItem>
+                </Select>
+              </FormControl>
+            </Box>
+            <Typography variant="caption" display="block" color="text.secondary" mb={1}>
+              Source: Open-Meteo Historical Weather API ({tempStartYear}–{tempEndYear}) · Avg monthly highs & lows (°F)
+            </Typography>
+            {tempLoading ? (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 4, justifyContent: 'center' }}>
+                <CircularProgress size={20} />
+                <Typography variant="body2" fontFamily='"VT323", monospace'>Fetching temperature records...</Typography>
+              </Box>
+            ) : tempData && tempData.monthly.length > 0 ? (
+              <Box sx={{ height: 220, width: '100%', position: 'relative', zIndex: 0, overflow: 'hidden' }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={tempData.monthly}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#808080" />
+                    <XAxis dataKey="month" stroke="#000" fontSize={10} />
+                    <YAxis stroke="#000" unit="°" domain={['auto', 'auto']} />
+                    <RechartsTooltip
+                      contentStyle={{
+                        backgroundColor: '#c3c7cb',
+                        border: '2px solid',
+                        borderColor: '#dfdfdf #404040 #404040 #dfdfdf',
+                        borderRadius: 0
+                      }}
+                      formatter={(value: number, name: string) => [`${value}°F`, name === 'avgHigh' ? 'Avg High' : 'Avg Low']}
+                      wrapperStyle={{ zIndex: 10 }}
+                    />
+                    <Legend 
+                      formatter={(value: string) => value === 'avgHigh' ? 'Avg High' : 'Avg Low'} 
+                      wrapperStyle={{ fontFamily: '"VT323", monospace', fontSize: '0.9rem' }}
+                    />
+                    <Line type="monotone" dataKey="avgHigh" stroke="#d32f2f" strokeWidth={2} dot={{ r: 3 }} name="avgHigh" />
+                    <Line type="monotone" dataKey="avgLow" stroke="#1976d2" strokeWidth={2} dot={{ r: 3 }} name="avgLow" />
+                  </LineChart>
+                </ResponsiveContainer>
+              </Box>
+            ) : (
+              <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
+                No temperature data available for this location.
               </Typography>
             )}
           </Paper>

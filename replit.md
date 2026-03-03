@@ -11,7 +11,8 @@ A collaborative web app where users build virtual ranches. Users can browse, cre
 
 ## Key Features
 
-- Homepage with ranch cards + interactive Leaflet map
+- Homepage with ranch cards + interactive Leaflet map (auto-fits all markers)
+- Map/Table view toggle — table shows all attributes for side-by-side comparison
 - Collapsible filter/sort accordion (price, acreage, contributor)
 - Delete ranch with confirmation dialog (cascades to placed items)
 - Create ranch dialog with Gemini-powered auto-fill from listing URLs (extracts APN, price, acres, lat/lng, description)
@@ -28,6 +29,7 @@ A collaborative web app where users build virtual ranches. Users can browse, cre
   - Back button to return to detail page
   - Real location metadata (nearest town, county, state, country via OSM Nominatim)
   - Real precipitation chart (Open-Meteo Historical Weather API)
+  - Historic temperature chart with time range selector (5/10/20/30 years) — avg monthly highs & lows
   - Real USGS groundwater well data (NWIS API)
 
 ## Data Model
@@ -51,6 +53,7 @@ A collaborative web app where users build virtual ranches. Users can browse, cre
 - `GET /api/water/precipitation?lat=&lng=&years=` - Open-Meteo historical precipitation
 - `GET /api/elevation?lat=&lng=` - elevation lookup (Open-Meteo → OpenTopoData → Gemini fallback)
 - `POST /api/elevation/stats` - stochastic polygon elevation sampling via USGS EPQS (body: `{boundaries: number[][]}`, returns high/low/relief/mean)
+- `GET /api/weather/temperature?lat=&lng=&startYear=&endYear=` - Open-Meteo historic temperature (avg monthly highs/lows)
 - `GET /api/tax/history?apn=&county=&state=` - historic tax records via Gemini grounded search (APN required)
 
 ## External Data Sources (all free, no API keys)

@@ -24,7 +24,8 @@ import {
   AccordionDetails,
   IconButton,
 } from '@mui/material';
-import { ExpandMore as ExpandMoreIcon, Delete as DeleteIcon } from '@mui/icons-material';
+import { ExpandMore as ExpandMoreIcon, Delete as DeleteIcon, ViewList as ViewListIcon, Map as MapIcon } from '@mui/icons-material';
+import { ToggleButton, ToggleButtonGroup, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from '@mui/material';
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { useEffect } from 'react';
@@ -64,6 +65,7 @@ export default function Home() {
   
   const [sortBy, setSortBy] = useState('price-desc');
   const [filterByContributor, setFilterByContributor] = useState('all');
+  const [viewMode, setViewMode] = useState<'map' | 'table'>('map');
 
   const { data: ranches = [], isLoading } = useQuery<Ranch[]>({
     queryKey: ['ranches'],
@@ -189,9 +191,38 @@ export default function Home() {
             Ranch Tycoon
           </Typography>
         </Paper>
-        <Button data-testid="button-create-ranch" variant="contained" color="primary" onClick={() => setOpenDialog(true)}>
-          Build New Ranch
-        </Button>
+        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+          <ToggleButtonGroup
+            value={viewMode}
+            exclusive
+            onChange={(_, val) => val && setViewMode(val)}
+            size="small"
+            data-testid="toggle-view-mode"
+            sx={{
+              '& .MuiToggleButton-root': {
+                fontFamily: '"VT323", monospace',
+                fontSize: '0.9rem',
+                py: 0.5,
+                px: 1.5,
+                border: '2px solid',
+                borderColor: '#dfdfdf #404040 #404040 #dfdfdf',
+                backgroundColor: '#c3c7cb',
+                color: '#000',
+                '&.Mui-selected': {
+                  backgroundColor: '#2d5f2e',
+                  color: '#fff',
+                  borderColor: '#404040 #dfdfdf #dfdfdf #404040',
+                },
+              },
+            }}
+          >
+            <ToggleButton value="map" data-testid="button-view-map"><MapIcon sx={{ fontSize: 18, mr: 0.5 }} /> Map</ToggleButton>
+            <ToggleButton value="table" data-testid="button-view-table"><ViewListIcon sx={{ fontSize: 18, mr: 0.5 }} /> Table</ToggleButton>
+          </ToggleButtonGroup>
+          <Button data-testid="button-create-ranch" variant="contained" color="primary" onClick={() => setOpenDialog(true)}>
+            Build New Ranch
+          </Button>
+        </Box>
       </Box>
 
       <Accordion
@@ -256,129 +287,186 @@ export default function Home() {
         </AccordionDetails>
       </Accordion>
 
-      <Box sx={{ display: 'flex', flexGrow: 1, gap: 2, flexDirection: { xs: 'column', md: 'row' }, minHeight: 0 }}>
-        <Box sx={{ 
-          width: { xs: '100%', md: '300px' }, 
-          flexShrink: 0, 
-          overflowY: 'auto',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 1.5,
-          pr: 1
-        }}>
-          {displayedRanches.map((ranch) => (
-            <Tooltip 
-              key={ranch.id}
-              placement="right"
-              title={
-                <Box sx={{ p: 1, textAlign: 'center' }}>
-                  <Typography variant="subtitle2" fontFamily='"VT323", monospace' fontSize="1.2rem">
-                    {ranch.name}
-                  </Typography>
-                  <Typography variant="body2" sx={{ mb: 1 }}>{ranch.description}</Typography>
-                  <Typography variant="caption" display="block" sx={{ mb: 1 }}>Added by: {ranch.addedBy}</Typography>
-                  <Button variant="contained" size="small" color="primary" sx={{ py: 0, fontSize: '0.8rem' }}>
-                    Click to View Ranch
-                  </Button>
-                </Box>
-              }
-              componentsProps={{
-                tooltip: {
-                  sx: {
-                    bgcolor: '#c3c7cb',
-                    color: '#000',
-                    border: '2px solid #404040',
-                    boxShadow: '4px 4px 0px rgba(0,0,0,0.5)',
-                  }
+      {viewMode === 'map' ? (
+        <Box sx={{ display: 'flex', flexGrow: 1, gap: 2, flexDirection: { xs: 'column', md: 'row' }, minHeight: 0 }}>
+          <Box sx={{ 
+            width: { xs: '100%', md: '300px' }, 
+            flexShrink: 0, 
+            overflowY: 'auto',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 1.5,
+            pr: 1
+          }}>
+            {displayedRanches.map((ranch) => (
+              <Tooltip 
+                key={ranch.id}
+                placement="right"
+                title={
+                  <Box sx={{ p: 1, textAlign: 'center' }}>
+                    <Typography variant="subtitle2" fontFamily='"VT323", monospace' fontSize="1.2rem">
+                      {ranch.name}
+                    </Typography>
+                    <Typography variant="body2" sx={{ mb: 1 }}>{ranch.description}</Typography>
+                    <Typography variant="caption" display="block" sx={{ mb: 1 }}>Added by: {ranch.addedBy}</Typography>
+                    <Button variant="contained" size="small" color="primary" sx={{ py: 0, fontSize: '0.8rem' }}>
+                      Click to View Ranch
+                    </Button>
+                  </Box>
                 }
-              }}
-            >
-              <Card 
-                data-testid={`card-ranch-${ranch.id}`}
-                sx={{ 
-                  cursor: 'pointer',
-                  display: 'flex',
-                  flexDirection: 'row',
-                  mb: 0,
-                  position: 'relative',
+                componentsProps={{
+                  tooltip: {
+                    sx: {
+                      bgcolor: '#c3c7cb',
+                      color: '#000',
+                      border: '2px solid #404040',
+                      boxShadow: '4px 4px 0px rgba(0,0,0,0.5)',
+                    }
+                  }
                 }}
-                onClick={() => setLocation(`/ranch/${ranch.id}`)}
               >
-                <CardContent sx={{ p: 1, '&:last-child': { pb: 1 }, flexGrow: 1, overflow: 'hidden' }}>
-                  <Typography variant="subtitle2" component="div" noWrap sx={{ fontFamily: '"VT323", monospace', fontSize: '1.2rem', lineHeight: 1 }}>
-                    {ranch.name}
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontSize: '0.7rem', mt: 0.5, lineHeight: 1.2 }}>
-                    {ranch.priceStr} • {ranch.acres} AC
-                  </Typography>
-                  {(ranch.county || ranch.state || ranch.nearestTown) && (
-                    <Typography variant="caption" sx={{ display: 'block', fontSize: '0.65rem', color: '#666', lineHeight: 1.2 }}>
-                      {ranch.nearestTown ? `${ranch.nearestTown} · ` : ''}{[ranch.county ? `${ranch.county} Co.` : '', ranch.state].filter(Boolean).join(', ')}
-                    </Typography>
-                  )}
-                  {ranch.elevation && (
-                    <Typography variant="caption" sx={{ display: 'block', fontSize: '0.6rem', color: '#888', lineHeight: 1.2 }}>
-                      {ranch.elevation}{ranch.drivingDistance ? ` · Closest intl. airport: ${ranch.drivingDistance}` : ''}
-                    </Typography>
-                  )}
-                  <Typography variant="caption" sx={{ fontSize: '0.65rem', color: '#2d5f2e', fontWeight: 'bold' }}>
-                    By {ranch.addedBy}
-                  </Typography>
-                </CardContent>
-                <IconButton
-                  data-testid={`button-delete-ranch-${ranch.id}`}
-                  size="small"
-                  onClick={(e) => { e.stopPropagation(); setDeleteConfirm(ranch); }}
+                <Card 
+                  data-testid={`card-ranch-${ranch.id}`}
                   sx={{ 
-                    position: 'absolute', top: 4, right: 4,
-                    color: '#888', opacity: 0.5,
-                    '&:hover': { color: '#c00', opacity: 1, backgroundColor: 'rgba(255,0,0,0.08)' },
-                    width: 24, height: 24,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'row',
+                    mb: 0,
+                    position: 'relative',
                   }}
+                  onClick={() => setLocation(`/ranch/${ranch.id}`)}
                 >
-                  <DeleteIcon sx={{ fontSize: 16 }} />
-                </IconButton>
-              </Card>
-            </Tooltip>
-          ))}
-        </Box>
-
-        <Box sx={{ flexGrow: 1, height: { xs: '400px', md: '100%' } }}>
-          <Paper sx={{ height: '100%', p: 0.5 }}>
-            <MapContainer 
-              center={[39.7392, -104.9903]} 
-              zoom={5} 
-              style={{ height: '100%', width: '100%', border: '2px solid #404040' }}
-            >
-              <TileLayer
-                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-              />
-              <FitAllMarkers ranches={displayedRanches} />
-              {displayedRanches.map(ranch => (
-                <Marker key={ranch.id} position={[ranch.lat, ranch.lng]}>
-                  <Popup>
-                    <Box sx={{ textAlign: 'center' }}>
-                      <Typography variant="subtitle1" fontFamily='"VT323", monospace' fontSize="1.2rem">
-                        {ranch.name}
+                  <CardContent sx={{ p: 1, '&:last-child': { pb: 1 }, flexGrow: 1, overflow: 'hidden' }}>
+                    <Typography variant="subtitle2" component="div" noWrap sx={{ fontFamily: '"VT323", monospace', fontSize: '1.2rem', lineHeight: 1 }}>
+                      {ranch.name}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontSize: '0.7rem', mt: 0.5, lineHeight: 1.2 }}>
+                      {ranch.priceStr} • {ranch.acres} AC
+                    </Typography>
+                    {(ranch.county || ranch.state || ranch.nearestTown) && (
+                      <Typography variant="caption" sx={{ display: 'block', fontSize: '0.65rem', color: '#666', lineHeight: 1.2 }}>
+                        {ranch.nearestTown ? `${ranch.nearestTown} · ` : ''}{[ranch.county ? `${ranch.county} Co.` : '', ranch.state].filter(Boolean).join(', ')}
                       </Typography>
-                      <Button 
-                        size="small" 
-                        variant="contained" 
-                        color="primary"
-                        onClick={() => setLocation(`/ranch/${ranch.id}`)}
-                        sx={{ mt: 1, fontSize: '0.9rem', py: 0.2 }}
-                      >
-                        View Details
-                      </Button>
-                    </Box>
-                  </Popup>
-                </Marker>
-              ))}
-            </MapContainer>
-          </Paper>
+                    )}
+                    {ranch.elevation && (
+                      <Typography variant="caption" sx={{ display: 'block', fontSize: '0.6rem', color: '#888', lineHeight: 1.2 }}>
+                        {ranch.elevation}{ranch.drivingDistance ? ` · Closest intl. airport: ${ranch.drivingDistance}` : ''}
+                      </Typography>
+                    )}
+                    <Typography variant="caption" sx={{ fontSize: '0.65rem', color: '#2d5f2e', fontWeight: 'bold' }}>
+                      By {ranch.addedBy}
+                    </Typography>
+                  </CardContent>
+                  <IconButton
+                    data-testid={`button-delete-ranch-${ranch.id}`}
+                    size="small"
+                    onClick={(e) => { e.stopPropagation(); setDeleteConfirm(ranch); }}
+                    sx={{ 
+                      position: 'absolute', top: 4, right: 4,
+                      color: '#888', opacity: 0.5,
+                      '&:hover': { color: '#c00', opacity: 1, backgroundColor: 'rgba(255,0,0,0.08)' },
+                      width: 24, height: 24,
+                    }}
+                  >
+                    <DeleteIcon sx={{ fontSize: 16 }} />
+                  </IconButton>
+                </Card>
+              </Tooltip>
+            ))}
+          </Box>
+
+          <Box sx={{ flexGrow: 1, height: { xs: '400px', md: '100%' } }}>
+            <Paper sx={{ height: '100%', p: 0.5 }}>
+              <MapContainer 
+                center={[39.7392, -104.9903]} 
+                zoom={5} 
+                style={{ height: '100%', width: '100%', border: '2px solid #404040' }}
+              >
+                <TileLayer
+                  attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                />
+                <FitAllMarkers ranches={displayedRanches} />
+                {displayedRanches.map(ranch => (
+                  <Marker key={ranch.id} position={[ranch.lat, ranch.lng]}>
+                    <Popup>
+                      <Box sx={{ textAlign: 'center' }}>
+                        <Typography variant="subtitle1" fontFamily='"VT323", monospace' fontSize="1.2rem">
+                          {ranch.name}
+                        </Typography>
+                        <Button 
+                          size="small" 
+                          variant="contained" 
+                          color="primary"
+                          onClick={() => setLocation(`/ranch/${ranch.id}`)}
+                          sx={{ mt: 1, fontSize: '0.9rem', py: 0.2 }}
+                        >
+                          View Details
+                        </Button>
+                      </Box>
+                    </Popup>
+                  </Marker>
+                ))}
+              </MapContainer>
+            </Paper>
+          </Box>
         </Box>
-      </Box>
+      ) : (
+        <Box sx={{ flexGrow: 1, overflow: 'auto', minHeight: 0 }}>
+          <TableContainer component={Paper} sx={{ border: '2px solid', borderColor: '#dfdfdf #404040 #404040 #dfdfdf' }}>
+            <Table size="small" stickyHeader data-testid="table-ranches">
+              <TableHead>
+                <TableRow sx={{ '& th': { backgroundColor: '#c3c7cb', fontFamily: '"VT323", monospace', fontSize: '1rem', fontWeight: 'bold', borderBottom: '2px solid #404040', whiteSpace: 'nowrap' } }}>
+                  <TableCell>Name</TableCell>
+                  <TableCell align="right">Price</TableCell>
+                  <TableCell align="right">Acres</TableCell>
+                  <TableCell>County</TableCell>
+                  <TableCell>State</TableCell>
+                  <TableCell>Nearest Town</TableCell>
+                  <TableCell>Elevation</TableCell>
+                  <TableCell>Closest Intl. Airport</TableCell>
+                  <TableCell>APN</TableCell>
+                  <TableCell>Added By</TableCell>
+                  <TableCell align="center">Actions</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {displayedRanches.map((ranch) => (
+                  <TableRow
+                    key={ranch.id}
+                    data-testid={`row-ranch-${ranch.id}`}
+                    hover
+                    sx={{ cursor: 'pointer', '& td': { fontFamily: '"VT323", monospace', fontSize: '0.95rem', py: 0.75 } }}
+                    onClick={() => setLocation(`/ranch/${ranch.id}`)}
+                  >
+                    <TableCell data-testid={`text-name-${ranch.id}`} sx={{ maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {ranch.name}
+                    </TableCell>
+                    <TableCell data-testid={`text-price-${ranch.id}`} align="right" sx={{ whiteSpace: 'nowrap' }}>{ranch.priceStr}</TableCell>
+                    <TableCell data-testid={`text-acres-${ranch.id}`} align="right">{ranch.acres}</TableCell>
+                    <TableCell data-testid={`text-county-${ranch.id}`}>{ranch.county || '—'}</TableCell>
+                    <TableCell data-testid={`text-state-${ranch.id}`}>{ranch.state || '—'}</TableCell>
+                    <TableCell data-testid={`text-town-${ranch.id}`}>{ranch.nearestTown || '—'}</TableCell>
+                    <TableCell data-testid={`text-elev-${ranch.id}`}>{ranch.elevation || '—'}</TableCell>
+                    <TableCell data-testid={`text-airport-${ranch.id}`}>{ranch.drivingDistance || '—'}</TableCell>
+                    <TableCell data-testid={`text-apn-${ranch.id}`} sx={{ fontSize: '0.8rem !important' }}>{ranch.apn || '—'}</TableCell>
+                    <TableCell align="center">
+                      <IconButton
+                        data-testid={`button-delete-ranch-table-${ranch.id}`}
+                        size="small"
+                        onClick={(e) => { e.stopPropagation(); setDeleteConfirm(ranch); }}
+                        sx={{ color: '#888', '&:hover': { color: '#c00' }, width: 28, height: 28 }}
+                      >
+                        <DeleteIcon sx={{ fontSize: 16 }} />
+                      </IconButton>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </Box>
+      )}
 
       <Dialog open={openDialog} onClose={() => { setOpenDialog(false); setExtractError(''); setExtractSuccess(false); }} maxWidth="sm" fullWidth>
         <DialogTitle sx={{ fontFamily: '"VT323", monospace', fontSize: '1.5rem' }}>Survey New Land</DialogTitle>

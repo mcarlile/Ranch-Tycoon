@@ -19,6 +19,18 @@ interface PrecipYear {
   inches: number;
 }
 
+interface MonthlyTemp {
+  month: string;
+  avgHigh: number;
+  avgLow: number;
+}
+
+interface TemperatureReport {
+  monthly: MonthlyTemp[];
+  startYear: number;
+  endYear: number;
+}
+
 export async function fetchGroundwaterData(lat: number, lng: number, radiusMiles: number = 5): Promise<WaterReport> {
   const degPerMile = 1 / 69;
   const delta = radiusMiles * degPerMile;
@@ -131,5 +143,53 @@ export async function fetchHistoricPrecipitation(lat: number, lng: number, years
   } catch {
     clearTimeout(timeout);
     return [];
+  }
+}
+
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+export async function fetchHistoricTemperature(lat: number, lng: number, startYear: number, endYear: number): Promise<TemperatureReport> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 20000);
+
+  try {
+    const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lng}&start_date=${startYear}-01-01&end_date=${endYear}-12-31&daily=temperature_2m_max,temperature_2m_min&timezone=auto&temperature_unit=fahrenheit`;
+    const resp = await fetch(url, { signal: controller.signal });
+    clearTimeout(timeout);
+
+    if (!resp.ok) return { monthly: [], startYear, endYear };
+
+    const data = await resp.json();
+    const dates: string[] = data?.daily?.time || [];
+    const highs: (number | null)[] = data?.daily?.temperature_2m_max || [];
+    const lows: (number | null)[] = data?.daily?.temperature_2m_min || [];
+
+    const monthlyHighs: Record<number, number[]> = {};
+    const monthlyLows: Record<number, number[]> = {};
+    for (let m = 0; m < 12; m++) {
+      monthlyHighs[m] = [];
+      monthlyLows[m] = [];
+    }
+
+    for (let i = 0; i < dates.length; i++) {
+      const month = parseInt(dates[i].substring(5, 7)) - 1;
+      if (highs[i] != null) monthlyHighs[month].push(highs[i]!);
+      if (lows[i] != null) monthlyLows[month].push(lows[i]!);
+    }
+
+    const monthly: MonthlyTemp[] = MONTH_NAMES.map((name, m) => {
+      const hArr = monthlyHighs[m];
+      const lArr = monthlyLows[m];
+      return {
+        month: name,
+        avgHigh: hArr.length > 0 ? +(hArr.reduce((a, b) => a + b, 0) / hArr.length).toFixed(1) : 0,
+        avgLow: lArr.length > 0 ? +(lArr.reduce((a, b) => a + b, 0) / lArr.length).toFixed(1) : 0,
+      };
+    });
+
+    return { monthly, startYear, endYear };
+  } catch {
+    clearTimeout(timeout);
+    return { monthly: [], startYear, endYear };
   }
 }

@@ -171,3 +171,11 @@ export async function fetchPrecipitation(lat: number, lng: number, years: number
 }[]> {
   return fetchJson(`/api/water/precipitation?lat=${lat}&lng=${lng}&years=${years}`);
 }
+
+export async function fetchTemperature(lat: number, lng: number, startYear: number, endYear: number): Promise<{
+  monthly: { month: string; avgHigh: number; avgLow: number }[];
+  startYear: number;
+  endYear: number;
+}> {
+  return fetchJson(`/api/weather/temperature?lat=${lat}&lng=${lng}&startYear=${startYear}&endYear=${endYear}`);
+}
