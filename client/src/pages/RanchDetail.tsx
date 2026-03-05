@@ -191,6 +191,7 @@ export default function RanchDetail() {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   const [mobileTab, setMobileTab] = useState(0);
+  const [ranchTabLoaded, setRanchTabLoaded] = useState(false);
   
   const ranchId = parseInt(params?.id || '0');
 
@@ -936,20 +937,20 @@ export default function RanchDetail() {
                 },
               }}
             >
-              <Tab icon={<TerrainIcon />} iconPosition="start" label="Ranch" data-testid="tab-ranch" />
               <Tab icon={<WaterDropIcon />} iconPosition="start" label="Details" data-testid="tab-details" />
+              <Tab icon={<TerrainIcon />} iconPosition="start" label="Ranch" data-testid="tab-ranch" onClick={() => setRanchTabLoaded(true)} />
             </Tabs>
           </Paper>
-          {mobileTab === 0 && ranchTabContent}
-          {mobileTab === 1 && detailsTabContent}
+          {mobileTab === 0 && detailsTabContent}
+          {mobileTab === 1 && ranchTabLoaded && ranchTabContent}
         </>
       ) : (
         <Grid container spacing={3}>
-          <Grid size={{ xs: 12, md: 8 }}>
-            {ranchTabContent}
-          </Grid>
           <Grid size={{ xs: 12, md: 4 }}>
             {detailsTabContent}
+          </Grid>
+          <Grid size={{ xs: 12, md: 8 }}>
+            {ranchTabContent}
           </Grid>
         </Grid>
       )}
