@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addressQuality, mergeEvents, parseLandEmail, unwrapLink } from "./landEmail";
+import { isAuthentic } from "../lib/ingest";
+import { addressQuality, listingFromUrl, mergeEvents, parseLandEmail, unwrapLink } from "../lib/landEmail";
 
 const track = (url: string, host = "mandrillapp.com") =>
   `https://${host}/track/click/1/x?p=${Buffer.from(JSON.stringify({ p: JSON.stringify({ url }) })).toString("base64url")}`;
@@ -33,4 +34,13 @@ test("links that leave land.com are dropped", () => {
 test("address quality", () => {
   assert.equal(addressQuality("12 Example Rd."), "street");
   for (const a of ["NW 80 AC Sample Creek Rd", "80 acres Test Lake Rd", "Sample Creek Rd", "000-111-222-000 Sample Rock", null]) assert.equal(addressQuality(a), "vague");
+});
+test("what a link says about a property", () => {
+  const l = listingFromUrl("https://www.land.com/property/120-acres-in-custer-county-idaho/999/?utm=x");
+  assert.deepEqual(l, { listingId: "999", url: "https://www.land.com/property/120-acres-in-custer-county-idaho/999/", acres: 120, county: "Custer", state: "ID" });
+  assert.equal(listingFromUrl("https://land.com.evil.com/property/a/1"), null);
+});
+test("only mail Gmail confirmed as signed by land.com counts", () => {
+  assert.ok(isAuthentic("mx.google.com;\r\n dkim=pass header.i=@land.com header.s=a;"));
+  for (const bad of ["mx.google.com; dkim=fail header.i=@land.com;", "evil.com; dkim=pass header.i=@land.com;", "mx.google.com; dkim=pass header.i=@land.com.evil.com;", undefined]) assert.equal(isAuthentic(bad), false);
 });

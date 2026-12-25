@@ -173,3 +173,15 @@ export function mergeEvents(events: ListingEvent[]): Ranch[] {
   }
   return [...ranches.values()];
 }
+
+const STATES: Record<string, string> = { "alabama": "AL", "alaska": "AK", "arizona": "AZ", "arkansas": "AR", "california": "CA", "colorado": "CO", "connecticut": "CT", "delaware": "DE", "florida": "FL", "georgia": "GA", "hawaii": "HI", "idaho": "ID", "illinois": "IL", "indiana": "IN", "iowa": "IA", "kansas": "KS", "kentucky": "KY", "louisiana": "LA", "maine": "ME", "maryland": "MD", "massachusetts": "MA", "michigan": "MI", "minnesota": "MN", "mississippi": "MS", "missouri": "MO", "montana": "MT", "nebraska": "NE", "nevada": "NV", "new-hampshire": "NH", "new-jersey": "NJ", "new-mexico": "NM", "new-york": "NY", "north-carolina": "NC", "north-dakota": "ND", "ohio": "OH", "oklahoma": "OK", "oregon": "OR", "pennsylvania": "PA", "rhode-island": "RI", "south-carolina": "SC", "south-dakota": "SD", "tennessee": "TN", "texas": "TX", "utah": "UT", "vermont": "VT", "virginia": "VA", "washington": "WA", "west-virginia": "WV", "wisconsin": "WI", "wyoming": "WY" };
+
+/** What a Land.com link itself says about a property. The page is not opened. */
+export function listingFromUrl(link: string): { listingId: string; url: string; acres: number | null; county: string | null; state: string | null } | null {
+  if (!URL.canParse(link)) return null;
+  const u = new URL(link);
+  const m = /^(www\.)?land\.com$/.test(u.hostname) && u.pathname.match(/^\/property\/([^/]+)\/(\d+)\/?$/);
+  if (!m) return null;
+  const c = m[1].match(/^([\d.]+)-acres?-in-(.+)-county-([a-z-]+)$/);
+  return { listingId: m[2], url: `https://www.land.com${u.pathname}`, acres: c ? num(c[1]) : null, county: c ? titleCase(c[2].replace(/-/g, " ")) : null, state: c ? STATES[c[3]] ?? null : null };
+}
